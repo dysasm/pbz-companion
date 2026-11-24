@@ -17,9 +17,9 @@ import type {
   WeaponEntryView,
 } from './types';
 
-export type PanelTab = 'completion' | 'chronicle' | 'quests' | 'layers';
-export type EditorTab = 'overview' | 'weapons' | 'gear' | 'inventory' | 'raw' | 'settings';
-export type WorkspaceMode = 'map' | 'editor';
+export type WorkspaceMode = 'dashboard' | 'map' | 'chronicle' | 'editor';
+export type MapDrawerTab = 'completion' | 'quests' | 'layers';
+export type EditorTab = 'weapons' | 'gear' | 'inventory' | 'raw' | 'settings';
 
 interface MapFocusRequest {
   mapRegionId: string;
@@ -40,20 +40,26 @@ interface AppStore {
   loading: boolean;
   pending: string | null;
 
-  // Map-first PBZ workspace state
+  // Navigation & workspace
   workspaceMode: WorkspaceMode;
-  panelTab: PanelTab;
+  mapDrawerOpen: boolean;
+  mapDrawerTab: MapDrawerTab;
   editorTab: EditorTab;
+  searchOpen: boolean;
+
+  // Map state
   activeMapRegion: string;
   mapLayers: Record<string, string>;
   selectedEntryKey: string | null;
+  hoveredEntryKey: string | null;
   activeQuestPin: QuestMapPin | null;
   hiddenCats: string[];
   showCollectedOnMap: boolean;
+  showBellLabels: boolean;
   mapFocus: MapFocusRequest | null;
   highlightMissableId: string | null;
 
-  // Cached screen data for active slot
+  // Cached slot data
   overview: OverviewView | null;
   world: CompletionWorldView | null;
   missables: MissablesView | null;
@@ -71,14 +77,18 @@ interface AppStore {
   selectSlot: (slotName: string) => Promise<void>;
 
   setWorkspaceMode: (mode: WorkspaceMode) => void;
-  setPanelTab: (tab: PanelTab) => void;
+  setMapDrawerOpen: (open: boolean) => void;
+  setMapDrawerTab: (tab: MapDrawerTab) => void;
   setEditorTab: (tab: EditorTab) => void;
+  setSearchOpen: (open: boolean) => void;
   setActiveMapRegion: (mapRegionId: string) => void;
   setRegionLayer: (mapRegionId: string, layerId: string) => void;
   setSelectedEntryKey: (key: string | null) => void;
+  setHoveredEntryKey: (key: string | null) => void;
   setActiveQuestPin: (pin: QuestMapPin | null) => void;
   toggleCategoryHidden: (catId: string) => void;
   setShowCollectedOnMap: (show: boolean) => void;
+  setShowBellLabels: (show: boolean) => void;
   focusOnMap: (mapRegionId: string, entryKey?: string | null) => void;
   focusQuestPin: (pin: QuestMapPin) => void;
   openMissable: (missableId: string) => void;
@@ -138,15 +148,20 @@ export const useApp = create<AppStore>((set, get) => ({
   loading: false,
   pending: null,
 
-  workspaceMode: 'map',
-  panelTab: 'completion',
-  editorTab: 'overview',
+  workspaceMode: 'dashboard',
+  mapDrawerOpen: true,
+  mapDrawerTab: 'completion',
+  editorTab: 'weapons',
+  searchOpen: false,
+
   activeMapRegion: 'xigu',
   mapLayers: {},
   selectedEntryKey: null,
+  hoveredEntryKey: null,
   activeQuestPin: null,
   hiddenCats: ['key', 'treasure'],
   showCollectedOnMap: true,
+  showBellLabels: true,
   mapFocus: null,
   highlightMissableId: null,
   ...clearSlotCache(),
@@ -161,7 +176,6 @@ export const useApp = create<AppStore>((set, get) => ({
       const [info, settings] = await Promise.all([api.getAppInfo(), api.getSettings()]);
       set({ info, settings, booted: true, desktop: true });
       await get().refreshScan();
-      // Auto-open the newest discovered save (preferring Live save) right into the map workspace.
       const saves = get().scan.saves;
       const first = saves.find((s) => s.kind === 'Live save') ?? saves[0];
       if (first) {
@@ -198,14 +212,13 @@ export const useApp = create<AppStore>((set, get) => ({
     set({ pending: 'Decoding save…', loading: true });
     try {
       const save = await api.openSave(path);
-      set({ save, selectedEntryKey: null, ...clearSlotCache() });
+      set({ save, selectedEntryKey: null, activeQuestPin: null, ...clearSlotCache() });
       const [overview, world, missables, quests] = await Promise.all([
         api.getOverview(),
         api.getCompletionWorld(),
         api.getMissables(),
         api.getQuests(),
       ]);
-      // Default to first region with missing entries, or xigu
       const firstMissingReg = world.regions.find((r) => r.collected < r.total && r.mapRegionId);
       const nextMapRegion = firstMissingReg?.mapRegionId ?? world.mapRegions[0]?.id ?? 'xigu';
       set({ overview, world, missables, quests, activeMapRegion: nextMapRegion });
@@ -222,7 +235,7 @@ export const useApp = create<AppStore>((set, get) => ({
   closeSave: async () => {
     try {
       await api.closeSave();
-      set({ save: null, selectedEntryKey: null, ...clearSlotCache() });
+      set({ save: null, selectedEntryKey: null, activeQuestPin: null, ...clearSlotCache() });
     } catch (err) {
       toast.error(errMsg(err));
     }
@@ -232,7 +245,7 @@ export const useApp = create<AppStore>((set, get) => ({
     set({ pending: 'Switching slot…', loading: true });
     try {
       const save = await api.selectSlot(slotName);
-      set({ save, selectedEntryKey: null, ...clearSlotCache() });
+      set({ save, selectedEntryKey: null, activeQuestPin: null, ...clearSlotCache() });
       const [overview, world, missables, quests] = await Promise.all([
         api.getOverview(),
         api.getCompletionWorld(),
@@ -258,18 +271,25 @@ export const useApp = create<AppStore>((set, get) => ({
     }
   },
 
-  setPanelTab: (tab) => set({ panelTab: tab }),
+  setMapDrawerOpen: (open) => set({ mapDrawerOpen: open }),
+
+  setMapDrawerTab: (tab) => set({ mapDrawerTab: tab, mapDrawerOpen: true }),
 
   setEditorTab: (tab) => {
     set({ editorTab: tab, workspaceMode: 'editor' });
     void get().ensureEditorData(tab);
   },
 
-  setActiveMapRegion: (mapRegionId) => set({ activeMapRegion: mapRegionId, selectedEntryKey: null }),
+  setSearchOpen: (open) => set({ searchOpen: open }),
+
+  setActiveMapRegion: (mapRegionId) =>
+    set({ activeMapRegion: mapRegionId, selectedEntryKey: null, activeQuestPin: null }),
 
   setRegionLayer: (mapRegionId, layerId) => set((s) => ({ mapLayers: { ...s.mapLayers, [mapRegionId]: layerId } })),
 
   setSelectedEntryKey: (key) => set({ selectedEntryKey: key, activeQuestPin: key ? null : get().activeQuestPin }),
+
+  setHoveredEntryKey: (key) => set({ hoveredEntryKey: key }),
 
   setActiveQuestPin: (pin) => set({ activeQuestPin: pin }),
 
@@ -280,10 +300,11 @@ export const useApp = create<AppStore>((set, get) => ({
 
   setShowCollectedOnMap: (show) => set({ showCollectedOnMap: show }),
 
+  setShowBellLabels: (show) => set({ showBellLabels: show }),
+
   focusOnMap: (mapRegionId, entryKey = null) => {
     focusSeq += 1;
     const state = get();
-    // Unhide extra category automatically if locating a key/treasure
     let nextHidden = state.hiddenCats;
     if (entryKey && state.world) {
       const entry = state.world.entries.find((e) => e.key === entryKey);
@@ -313,7 +334,7 @@ export const useApp = create<AppStore>((set, get) => ({
   },
 
   openMissable: (missableId) => {
-    set({ panelTab: 'chronicle', highlightMissableId: missableId });
+    set({ workspaceMode: 'chronicle', highlightMissableId: missableId });
   },
 
   ensureEditorData: async (tab, force = false) => {
@@ -321,7 +342,6 @@ export const useApp = create<AppStore>((set, get) => ({
     if (!state.save) return;
     const need =
       force ||
-      (tab === 'overview' && !state.overview) ||
       (tab === 'weapons' && !state.weapons) ||
       (tab === 'gear' && !state.gear) ||
       (tab === 'inventory' && !state.inventory) ||
@@ -331,9 +351,6 @@ export const useApp = create<AppStore>((set, get) => ({
     set({ loading: true });
     try {
       switch (tab) {
-        case 'overview':
-          set({ overview: await api.getOverview() });
-          break;
         case 'weapons':
           set({ weapons: await api.getWeapons() });
           break;

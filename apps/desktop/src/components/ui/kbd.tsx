@@ -1,0 +1,15 @@
+import type * as React from 'react';
+import { cn } from '@/lib/utils';
+
+export function Kbd({ className, ...props }: React.ComponentProps<'kbd'>) {
+  return (
+    <kbd
+      data-slot="kbd"
+      className={cn(
+        'inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-background/80 px-1.5 font-mono text-[10px] font-medium text-muted-foreground shadow-2xs select-none',
+        className,
+      )}
+      {...props}
+    />
+  );
+}

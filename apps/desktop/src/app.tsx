@@ -2,9 +2,10 @@ import { listen } from '@tauri-apps/api/event';
 import { AppWindow, FolderOpen, ShieldCheck, Terminal } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
-import { CompanionPanel } from '@/components/companion-panel';
+import { CommandBar } from '@/components/command-bar';
 import { EditorWorkspace } from '@/components/editor-workspace';
 import { MapCanvas } from '@/components/map-canvas';
+import { SearchPalette } from '@/components/search-palette';
 import { ThemeProvider, useTheme } from '@/components/theme-provider';
 import { Button } from '@/components/ui/button';
 import {
@@ -16,13 +17,18 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { api, pickSaveFile } from '@/lib/api';
 import { useApp } from '@/lib/store';
+import { ChronicleScreen } from '@/screens/chronicle';
+import { OverviewScreen } from '@/screens/overview';
 
 export function App() {
   return (
     <ThemeProvider>
-      <AppShell />
+      <TooltipProvider>
+        <AppShell />
+      </TooltipProvider>
     </ThemeProvider>
   );
 }
@@ -38,6 +44,9 @@ function AppShell() {
   const backupNow = useApp((s) => s.backupNow);
   const discardChanges = useApp((s) => s.discardChanges);
   const openSave = useApp((s) => s.openSave);
+  const searchOpen = useApp((s) => s.searchOpen);
+  const setSearchOpen = useApp((s) => s.setSearchOpen);
+  const setWorkspaceMode = useApp((s) => s.setWorkspaceMode);
   const { resolved } = useTheme();
   const [closeOpen, setCloseOpen] = useState(false);
   const started = useRef(false);
@@ -73,12 +82,27 @@ function AppShell() {
       const mod = event.ctrlKey || event.metaKey;
       if (!mod) return;
       const key = event.key.toLowerCase();
-      if (key === 's') {
+      if (key === 'k') {
+        event.preventDefault();
+        if (save) setSearchOpen(!searchOpen);
+      } else if (key === 's') {
         event.preventDefault();
         if (save) void saveNow();
       } else if (key === 'b') {
         event.preventDefault();
         if (save) void backupNow();
+      } else if (key === '1') {
+        event.preventDefault();
+        setWorkspaceMode('dashboard');
+      } else if (key === '2' && save) {
+        event.preventDefault();
+        setWorkspaceMode('map');
+      } else if (key === '3' && save) {
+        event.preventDefault();
+        setWorkspaceMode('chronicle');
+      } else if (key === '4' && save) {
+        event.preventDefault();
+        setWorkspaceMode('editor');
       } else if (key === 'o') {
         event.preventDefault();
         if (save?.dirty) {
@@ -97,7 +121,7 @@ function AppShell() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [backupNow, openSave, save, saveNow]);
+  }, [backupNow, openSave, save, saveNow, searchOpen, setSearchOpen, setWorkspaceMode]);
 
   return (
     <>
@@ -107,17 +131,23 @@ function AppShell() {
       ) : !desktop ? (
         <DesktopRequired />
       ) : (
-        <div className="relative flex h-svh w-full overflow-hidden bg-background">
-          <CompanionPanel />
+        <div className="relative flex h-svh w-full flex-col overflow-hidden bg-background">
+          <CommandBar />
 
-          <main className="relative flex min-w-0 flex-1 overflow-hidden">
-            {workspaceMode === 'editor' ? <EditorWorkspace /> : <MapCanvas />}
+          <main className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+            {workspaceMode === 'dashboard' && <OverviewScreen />}
+            {workspaceMode === 'map' && <MapCanvas />}
+            {workspaceMode === 'chronicle' && <ChronicleScreen />}
+            {workspaceMode === 'editor' && <EditorWorkspace />}
+
             {loading && (
               <div className="pointer-events-none absolute inset-x-0 top-0 z-50 h-0.5 bg-brand/30">
                 <div className="h-full w-1/3 animate-pulse bg-brand" />
               </div>
             )}
           </main>
+
+          <SearchPalette />
 
           <Dialog open={closeOpen} onOpenChange={setCloseOpen}>
             <DialogContent>
@@ -167,9 +197,7 @@ function BootSplash() {
   return (
     <div className="flex h-svh items-center justify-center bg-background">
       <div className="flex flex-col items-center gap-4">
-        <div className="grid size-16 place-items-center rounded-2xl border border-brand-dim bg-[#1b1812] text-3xl text-brand">
-          刃
-        </div>
+        <img src="/icon.png" alt="PBZ Companion" className="size-16 rounded-2xl ring-1 ring-brand-dim/70 shadow-xl" />
         <div className="text-center">
           <div className="font-heading text-sm font-semibold tracking-[0.14em] uppercase">Phantom Blade Zero</div>
           <div className="mt-1 text-[10px] tracking-[0.18em] text-muted-foreground uppercase">PBZ Companion</div>
@@ -188,9 +216,7 @@ function DesktopRequired() {
     <div className="flex h-svh items-center justify-center bg-background p-8">
       <div className="w-full max-w-lg rounded-2xl border bg-card p-6 shadow-xl">
         <div className="flex items-center gap-3">
-          <div className="grid size-11 place-items-center rounded-xl border border-brand-dim bg-[#1b1812] text-xl text-brand">
-            刃
-          </div>
+          <img src="/icon.png" alt="PBZ Companion" className="size-11 rounded-xl ring-1 ring-brand-dim/70" />
           <div>
             <div className="font-heading text-sm font-semibold tracking-[0.14em] uppercase">PBZ Companion</div>
             <div className="text-[10px] tracking-[0.18em] text-muted-foreground uppercase">Phantom Blade Zero</div>

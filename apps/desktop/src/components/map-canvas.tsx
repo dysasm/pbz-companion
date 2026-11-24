@@ -1,10 +1,31 @@
-import { CheckCircle2, Crosshair, Minus, Plus, RotateCcw, Snowflake, Sun, X } from 'lucide-react';
+import {
+  CheckCircle2,
+  Crosshair,
+  Eye,
+  Minus,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  RotateCcw,
+  Snowflake,
+  Sun,
+  Tag,
+  X,
+} from 'lucide-react';
 import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState, type WheelEvent } from 'react';
 import { entryIconUrl, mapBellIconUrl, mapImageUrl } from '@/components/game-assets';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { useApp } from '@/lib/store';
+import { Separator } from '@/components/ui/separator';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { HintTooltip } from '@/components/ui/tooltip';
+import { type MapDrawerTab, useApp } from '@/lib/store';
 import type { CompletionEntryView } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { CompletionPanel } from '@/panels/completion-panel';
+import { LayersPanel } from '@/panels/layers-panel';
+import { QuestsPanel } from '@/panels/quests-panel';
 
 export function MapCanvas() {
   const world = useApp((s) => s.world);
@@ -14,18 +35,42 @@ export function MapCanvas() {
   const setRegionLayer = useApp((s) => s.setRegionLayer);
   const selectedEntryKey = useApp((s) => s.selectedEntryKey);
   const setSelectedEntryKey = useApp((s) => s.setSelectedEntryKey);
+  const hoveredEntryKey = useApp((s) => s.hoveredEntryKey);
   const activeQuestPin = useApp((s) => s.activeQuestPin);
   const setActiveQuestPin = useApp((s) => s.setActiveQuestPin);
   const hiddenCats = useApp((s) => s.hiddenCats);
   const showCollectedOnMap = useApp((s) => s.showCollectedOnMap);
+  const showBellLabels = useApp((s) => s.showBellLabels);
+  const setShowBellLabels = useApp((s) => s.setShowBellLabels);
+  const mapDrawerOpen = useApp((s) => s.mapDrawerOpen);
+  const setMapDrawerOpen = useApp((s) => s.setMapDrawerOpen);
+  const mapDrawerTab = useApp((s) => s.mapDrawerTab);
+  const setMapDrawerTab = useApp((s) => s.setMapDrawerTab);
   const mapFocus = useApp((s) => s.mapFocus);
   const markCompletionEntries = useApp((s) => s.markCompletionEntries);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const [zoom, setZoom] = useState(1.1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [viewport, setViewport] = useState({ width: 1100, height: 760 });
+  const [zoom, setZoom] = useState(1.04);
+  const [pan, setPan] = useState({ x: 190, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const dragRef = useRef({ active: false, moved: false, startX: 0, startY: 0, origX: 0, origY: 0 });
+
+  // Measure actual container bounds so the map plane ALWAYS matches the painting's exact aspect ratio
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return undefined;
+    const update = () => {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        setViewport({ width: r.width, height: r.height });
+      }
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const activeRegion = useMemo(
     () => world?.mapRegions.find((r) => r.id === activeMapRegion) ?? world?.mapRegions[0] ?? null,
@@ -38,6 +83,20 @@ export function MapCanvas() {
     return activeRegion.layers.find((l) => l.id === chosenId) ?? activeRegion.layers[0] ?? null;
   }, [activeRegion, mapLayers]);
 
+  // Exact fitted pixel dimensions of the painting (zero letterboxing -> 100% pixel-accurate UV pins!)
+  const plane = useMemo(() => {
+    const aspect = activeRegion ? activeRegion.width / Math.max(1, activeRegion.height) : 1;
+    const padW = Math.max(240, viewport.width * 0.92);
+    const padH = Math.max(240, viewport.height * 0.92);
+    let w = padW;
+    let h = w / aspect;
+    if (h > padH) {
+      h = padH;
+      w = h * aspect;
+    }
+    return { w: Math.round(w), h: Math.round(h) };
+  }, [activeRegion, viewport]);
+
   const regionEntries = useMemo(() => {
     if (!world || !activeRegion) return [];
     return world.entries.filter((e) => e.mapRegion === activeRegion.id && e.u !== null && e.v !== null);
@@ -48,7 +107,6 @@ export function MapCanvas() {
     return regionEntries.filter((e) => {
       if (hidden.has(e.cat)) return false;
       const done = e.status === 'done';
-      // Discovered bells always stay on the map as fast-travel landmarks (just like original PBZ Companion)
       if (done && !showCollectedOnMap && e.cat !== 'bell') return false;
       return true;
     });
@@ -64,69 +122,52 @@ export function MapCanvas() {
     [regionEntries, selectedEntryKey],
   );
 
-  const canvasMetrics = useCallback(() => {
-    const box = containerRef.current?.getBoundingClientRect();
-    const cw = box?.width ?? 900;
-    const ch = box?.height ?? 760;
-    const aspect = activeRegion ? activeRegion.width / Math.max(1, activeRegion.height) : 1;
-    const padW = cw * 0.9;
-    const padH = ch * 0.9;
-    let w = padW;
-    let h = w / aspect;
-    if (h > padH) {
-      h = padH;
-      w = h * aspect;
-    }
-    return { w, h, cw, ch };
-  }, [activeRegion]);
+  const drawerOffsetX = mapDrawerOpen ? 190 : 0;
 
-  // Reset pan/zoom when switching map regions manually (without an explicit entry focus)
+  const centerOnUv = useCallback(
+    (u: number, v: number, targetZoom: number) => {
+      setZoom(targetZoom);
+      setPan({
+        x: (0.5 - u) * plane.w * targetZoom + drawerOffsetX,
+        y: (0.5 - v) * plane.h * targetZoom,
+      });
+    },
+    [drawerOffsetX, plane.h, plane.w],
+  );
+
   const prevRegionRef = useRef<string | null>(null);
   useEffect(() => {
     if (!activeRegion) return;
-    if (prevRegionRef.current && prevRegionRef.current !== activeRegion.id && !mapFocus?.entryKey) {
-      setZoom(1.08);
-      setPan({ x: 0, y: 0 });
+    if (prevRegionRef.current && prevRegionRef.current !== activeRegion.id && !mapFocus?.entryKey && !mapFocus?.u) {
+      setZoom(1.04);
+      setPan({ x: drawerOffsetX, y: 0 });
     }
     prevRegionRef.current = activeRegion.id;
-  }, [activeRegion, mapFocus]);
+  }, [activeRegion, drawerOffsetX, mapFocus]);
 
-  // Smoothly center on requested entry or quest pin when user clicks locate/map
+  // Center on requested entry or quest pin
   useEffect(() => {
     if (!mapFocus || !world) return;
     if (mapFocus.u !== undefined && mapFocus.u !== null && mapFocus.v !== undefined && mapFocus.v !== null) {
-      const { w, h } = canvasMetrics();
-      const targetZoom = 2.4;
-      setZoom(targetZoom);
-      setPan({
-        x: (0.5 - mapFocus.u) * w * targetZoom,
-        y: (0.5 - mapFocus.v) * h * targetZoom,
-      });
+      centerOnUv(mapFocus.u, mapFocus.v, 2.3);
       return;
     }
     if (!mapFocus.entryKey) {
-      setZoom(1.08);
-      setPan({ x: 0, y: 0 });
+      setZoom(1.04);
+      setPan({ x: drawerOffsetX, y: 0 });
       return;
     }
     const entry = world.entries.find((e) => e.key === mapFocus.entryKey);
     if (!entry || entry.u === null || entry.v === null) return;
-    const { w, h } = canvasMetrics();
-    const targetZoom = 2.4;
-    setZoom(targetZoom);
-    setPan({
-      x: (0.5 - entry.u) * w * targetZoom,
-      y: (0.5 - entry.v) * h * targetZoom,
-    });
-  }, [canvasMetrics, mapFocus, world]);
+    centerOnUv(entry.u, entry.v, 2.3);
+  }, [centerOnUv, drawerOffsetX, mapFocus, world]);
 
   function frameMissing() {
     if (missingPoints.length === 0) {
-      setZoom(1.08);
-      setPan({ x: 0, y: 0 });
+      setZoom(1.04);
+      setPan({ x: drawerOffsetX, y: 0 });
       return;
     }
-    const { w, h, cw, ch } = canvasMetrics();
     let minU = 1;
     let maxU = 0;
     let minV = 1;
@@ -140,24 +181,20 @@ export function MapCanvas() {
     }
     const cx = (minU + maxU) / 2;
     const cy = (minV + maxV) / 2;
+    const usableW = Math.max(320, viewport.width - (mapDrawerOpen ? 410 : 40));
     const spanU = Math.max(0.14, maxU - minU);
     const spanV = Math.max(0.14, maxV - minV);
-    const fitZ = Math.min((cw * 0.72) / (spanU * w), (ch * 0.72) / (spanV * h));
-    const targetZoom = Math.max(1.1, Math.min(3.2, Number(fitZ.toFixed(2))));
-    setZoom(targetZoom);
-    setPan({
-      x: (0.5 - cx) * w * targetZoom,
-      y: (0.5 - cy) * h * targetZoom,
-    });
+    const fitZ = Math.min((usableW * 0.72) / (spanU * plane.w), (viewport.height * 0.72) / (spanV * plane.h));
+    centerOnUv(cx, cy, Math.max(1.05, Math.min(3.2, Number(fitZ.toFixed(2)))));
   }
 
   function handleWheel(e: WheelEvent<HTMLDivElement>) {
+    if ((e.target as HTMLElement).closest('[data-map-hud]')) return;
     e.preventDefault();
     const box = containerRef.current?.getBoundingClientRect();
     const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
-    const nextZoom = Math.max(0.7, Math.min(5.5, Number((zoom * factor).toFixed(3))));
+    const nextZoom = Math.max(0.65, Math.min(5.5, Number((zoom * factor).toFixed(3))));
     if (!box || nextZoom === zoom) return;
-    // Zoom toward the pointer position
     const mx = e.clientX - (box.left + box.width / 2);
     const my = e.clientY - (box.top + box.height / 2);
     const ratio = nextZoom / zoom;
@@ -169,7 +206,7 @@ export function MapCanvas() {
   }
 
   function handlePointerDown(e: PointerEvent<HTMLDivElement>) {
-    if ((e.target as HTMLElement).closest('button, [data-map-popup]')) return;
+    if ((e.target as HTMLElement).closest('button, [data-map-hud]')) return;
     dragRef.current = {
       active: true,
       moved: false,
@@ -205,16 +242,16 @@ export function MapCanvas() {
 
   if (!activeRegion || !activeLayer) {
     return (
-      <div className="flex flex-1 items-center justify-center bg-[#0a0c0e] text-xs text-muted-foreground">
-        Load a Phantom Blade Zero save to view region maps.
+      <div className="flex flex-1 items-center justify-center bg-[#090b0e] text-xs text-muted-foreground">
+        Open a Phantom Blade Zero save from the top bar to explore the region maps.
       </div>
     );
   }
 
   const imgSrc = mapImageUrl(activeLayer.path);
-  const aspect = activeRegion.width / Math.max(1, activeRegion.height);
-  const showLabels = zoom >= 1.55;
+  const showMissingLabels = zoom >= 1.5;
   const busy = pending !== null;
+  const regionStats = world?.regions.find((r) => r.id === activeRegion.completionRegionId);
 
   return (
     <div
@@ -224,18 +261,19 @@ export function MapCanvas() {
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       className={cn(
-        'relative flex flex-1 items-center justify-center overflow-hidden bg-[#0a0c0e] select-none',
+        'relative flex flex-1 items-center justify-center overflow-hidden bg-[radial-gradient(circle_at_center,#12151b_0%,#080a0d_100%)] select-none',
         isDragging ? 'cursor-grabbing' : 'cursor-grab',
       )}
     >
-      {/* Map Image + Markers Plane */}
+      {/* Exact Pixel-Fitted Map Plane (width/height match painting aspect ratio 1:1 — zero drift!) */}
       <div
-        className={cn('relative will-change-transform', !isDragging && 'transition-transform duration-150 ease-out')}
+        className={cn(
+          'relative shrink-0 will-change-transform',
+          !isDragging && 'transition-transform duration-150 ease-out',
+        )}
         style={{
-          width: aspect >= 1 ? 'min(90%, calc(90vh * 1.85))' : 'auto',
-          height: aspect < 1 ? '90%' : 'auto',
-          maxHeight: '90%',
-          aspectRatio: String(aspect),
+          width: `${plane.w}px`,
+          height: `${plane.h}px`,
           transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
         }}
       >
@@ -244,7 +282,7 @@ export function MapCanvas() {
             src={imgSrc}
             alt={activeRegion.name}
             draggable={false}
-            className="size-full rounded-md object-contain shadow-[0_20px_70px_rgba(0,0,0,0.8)]"
+            className="block size-full rounded-sm shadow-[0_24px_80px_rgba(0,0,0,0.85)] ring-1 ring-white/10"
           />
         )}
 
@@ -253,10 +291,11 @@ export function MapCanvas() {
           const done = entry.status === 'done';
           const isBell = entry.cat === 'bell';
           const selected = selectedEntryKey === entry.key;
+          const hovered = hoveredEntryKey === entry.key;
           const iconSrc = done && isBell ? mapBellIconUrl() : entryIconUrl(entry.cat, entry.arr);
-          const invScale = 1 / Math.max(0.85, Math.min(3.5, zoom));
+          const invScale = 1 / Math.max(0.85, Math.min(3.8, zoom));
 
-          // 1. Discovered Bells — always shown with game bell icon + parchment-gold name pill
+          // 1. Discovered Bells
           if (done && isBell) {
             return (
               <button
@@ -272,8 +311,8 @@ export function MapCanvas() {
                   transform: `translate(-50%, -50%) scale(${invScale})`,
                 }}
                 className={cn(
-                  'group absolute z-10 flex size-8 cursor-pointer items-center justify-center',
-                  selected && 'z-30',
+                  'group absolute z-10 flex size-7 cursor-pointer items-center justify-center',
+                  (selected || hovered) && 'z-30',
                 )}
               >
                 {iconSrc && (
@@ -281,13 +320,17 @@ export function MapCanvas() {
                     src={iconSrc}
                     alt=""
                     draggable={false}
-                    className="size-7 object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,0.9)] transition-transform group-hover:scale-110"
+                    className={cn(
+                      'size-6.5 object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,0.95)] transition-transform group-hover:scale-115',
+                      hovered && 'scale-120',
+                    )}
                   />
                 )}
                 <span
                   className={cn(
-                    'pointer-events-none absolute bottom-7 left-1/2 -translate-x-1/2 rounded border border-brand/35 bg-[#0e0f12]/80 px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-[#f3e3b5] shadow-md transition-colors group-hover:border-brand group-hover:text-white',
-                    selected && 'border-brand bg-[#1a160c] text-white',
+                    'pointer-events-none absolute bottom-7 left-1/2 -translate-x-1/2 rounded border border-brand/35 bg-[#0c0e12]/82 px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-[#f3e3b5] shadow-md transition-opacity group-hover:border-brand group-hover:opacity-100',
+                    showBellLabels || selected || hovered ? 'opacity-100' : 'opacity-0',
+                    (selected || hovered) && 'border-brand bg-[#1f190d] text-white',
                   )}
                 >
                   {entry.name}
@@ -296,7 +339,7 @@ export function MapCanvas() {
             );
           }
 
-          // 2. Missing Collectible — dark ink medallion + pulsing cinnabar ring
+          // 2. Missing Collectibles
           if (!done) {
             return (
               <button
@@ -312,9 +355,9 @@ export function MapCanvas() {
                   transform: `translate(-50%, -50%) scale(${invScale})`,
                 }}
                 className={cn(
-                  'pbz-pin-missing group absolute z-20 flex size-8 cursor-pointer items-center justify-center rounded-full border-2 border-cinnabar bg-[radial-gradient(circle_at_50%_40%,#2a2d33_0%,#121417_75%)] shadow-[0_2px_8px_rgba(0,0,0,0.85)]',
+                  'pbz-pin-missing group absolute z-20 flex size-8 cursor-pointer items-center justify-center rounded-full border-2 border-cinnabar bg-[radial-gradient(circle_at_50%_40%,#2b2e35_0%,#121418_78%)] shadow-[0_3px_10px_rgba(0,0,0,0.9)]',
                   !entry.insideMap && 'border-dashed',
-                  selected && 'z-30 ring-2 ring-brand ring-offset-2 ring-offset-[#0a0c0e]',
+                  (selected || hovered) && 'z-30 scale-115 ring-2 ring-brand ring-offset-2 ring-offset-[#0a0c0e]',
                 )}
               >
                 {iconSrc && (
@@ -322,13 +365,13 @@ export function MapCanvas() {
                     src={iconSrc}
                     alt=""
                     draggable={false}
-                    className="size-5 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
+                    className="size-4.5 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
                   />
                 )}
                 <span
                   className={cn(
-                    'pointer-events-none absolute bottom-8 left-1/2 -translate-x-1/2 rounded bg-[#0e0f12]/85 px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-[#ff9b8f] shadow-md transition-opacity',
-                    showLabels || selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
+                    'pointer-events-none absolute bottom-8 left-1/2 -translate-x-1/2 rounded border border-cinnabar/40 bg-[#0d0f12]/90 px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-[#ffa396] shadow-md transition-opacity',
+                    showMissingLabels || selected || hovered ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
                   )}
                 >
                   {entry.name}
@@ -337,7 +380,7 @@ export function MapCanvas() {
             );
           }
 
-          // 3. Collected Collectible — dimmed dark circle, reveals clearly on hover
+          // 3. Collected Collectibles
           return (
             <button
               key={entry.key}
@@ -353,16 +396,16 @@ export function MapCanvas() {
                 transform: `translate(-50%, -50%) scale(${invScale})`,
               }}
               className={cn(
-                'group absolute z-0 flex size-5.5 cursor-pointer items-center justify-center rounded-full border border-[#3a3f47] bg-[#121417]/80 opacity-65 transition-opacity hover:z-20 hover:border-brand/60 hover:opacity-100',
-                selected && 'z-30 border-brand opacity-100 ring-2 ring-brand/60',
+                'group absolute z-0 flex size-5 cursor-pointer items-center justify-center rounded-full border border-[#3a3f47] bg-[#121417]/80 opacity-60 transition-all hover:z-20 hover:scale-115 hover:border-brand/70 hover:opacity-100',
+                (selected || hovered) && 'z-30 scale-120 border-brand opacity-100 ring-2 ring-brand/60',
               )}
             >
-              {iconSrc && <img src={iconSrc} alt="" draggable={false} className="size-3.5 object-contain opacity-85" />}
+              {iconSrc && <img src={iconSrc} alt="" draggable={false} className="size-3 object-contain opacity-90" />}
             </button>
           );
         })}
 
-        {/* Glowing Antique-Gold Quest Target Pin (.qpin) */}
+        {/* Glowing Antique-Gold Quest Target Pin */}
         {activeQuestPin && activeQuestPin.mapRegion === activeRegion.id && (
           <button
             type="button"
@@ -371,95 +414,153 @@ export function MapCanvas() {
             style={{
               left: `${activeQuestPin.u * 100}%`,
               top: `${activeQuestPin.v * 100}%`,
-              transform: `translate(-50%, -50%) scale(${1 / Math.max(0.85, Math.min(3.5, zoom))})`,
+              transform: `translate(-50%, -50%) scale(${1 / Math.max(0.85, Math.min(3.8, zoom))})`,
             }}
             className={cn(
-              'absolute z-40 flex size-7 cursor-pointer items-center justify-center rounded-full border-2 border-brand bg-brand/25 shadow-[0_0_0_5px_rgba(217,185,106,0.18),0_0_18px_rgba(0,0,0,0.75)]',
+              'absolute z-40 flex size-7 cursor-pointer items-center justify-center rounded-full border-2 border-brand bg-brand/25 shadow-[0_0_0_5px_rgba(217,185,106,0.2),0_0_18px_rgba(0,0,0,0.85)]',
               !activeQuestPin.insideMap && 'border-dashed',
             )}
           >
             <span className="size-2.5 rounded-full bg-brand" />
-            <span className="pointer-events-none absolute bottom-8 left-1/2 -translate-x-1/2 rounded border border-brand bg-[#1a160c]/95 px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-brand shadow-lg">
+            <span className="pointer-events-none absolute bottom-8 left-1/2 -translate-x-1/2 rounded border border-brand bg-[#1b160c]/95 px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-brand shadow-lg">
               {activeQuestPin.questTitle}
             </span>
           </button>
         )}
       </div>
 
-      {/* Top-Left Floating Region Badge + Layer Toggle (Crimson Forest Winter/Normal) */}
-      <div className="pointer-events-none absolute top-4 left-4 z-30 flex items-center gap-2.5 rounded-lg border border-border bg-card/92 px-3 py-1.5 text-xs shadow-lg backdrop-blur-sm">
-        <span className="font-medium tracking-wide text-foreground">{activeRegion.name}</span>
-        {missingPoints.length > 0 ? (
-          <span className="numeric rounded-full bg-bad-soft px-2 py-0.5 text-[11px] font-semibold text-bad-strong">
-            {missingPoints.length} missing
-          </span>
-        ) : (
-          <span className="rounded-full bg-ok-soft px-2 py-0.5 text-[11px] font-medium text-jade">Complete</span>
+      {/* FLOATING LEFT GLASS-INK INSPECTOR DRAWER (Collapsible!) */}
+      {mapDrawerOpen ? (
+        <aside
+          data-map-hud
+          className="absolute top-3 bottom-3 left-3 z-30 flex w-[372px] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-xl border border-border/90 bg-card/92 shadow-[0_20px_60px_rgba(0,0,0,0.65)] backdrop-blur-md"
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-border/80 px-3 py-2">
+            <Tabs value={mapDrawerTab} onValueChange={(v) => setMapDrawerTab(v as MapDrawerTab)}>
+              <TabsList>
+                <TabsTrigger value="completion">Completion</TabsTrigger>
+                <TabsTrigger value="quests">Quests</TabsTrigger>
+                <TabsTrigger value="layers">Layers</TabsTrigger>
+              </TabsList>
+            </Tabs>
+            <HintTooltip label="Collapse panel for full-screen map" side="right">
+              <Button size="icon-sm" variant="ghost" onClick={() => setMapDrawerOpen(false)}>
+                <PanelLeftClose className="size-3.5" />
+              </Button>
+            </HintTooltip>
+          </div>
+
+          <div className="scroll-thin min-h-0 flex-1 overflow-y-auto p-3 pb-6">
+            {mapDrawerTab === 'completion' && <CompletionPanel />}
+            {mapDrawerTab === 'quests' && <QuestsPanel />}
+            {mapDrawerTab === 'layers' && <LayersPanel />}
+          </div>
+        </aside>
+      ) : (
+        <div data-map-hud className="absolute top-3 left-3 z-30">
+          <Button
+            size="sm"
+            variant="outline"
+            className="border-border/90 bg-card/92 shadow-lg backdrop-blur-md hover:border-brand-dim"
+            onClick={() => setMapDrawerOpen(true)}
+          >
+            <PanelLeftOpen className="size-3.5 text-brand" />
+            Panel
+          </Button>
+        </div>
+      )}
+
+      {/* TOP FLOATING REGION HUD PILL */}
+      <div
+        data-map-hud
+        className={cn(
+          'absolute top-3 z-30 flex items-center gap-2.5 rounded-xl border border-border/90 bg-card/90 px-3.5 py-1.5 text-xs shadow-xl backdrop-blur-md transition-all',
+          mapDrawerOpen ? 'left-[398px]' : 'left-28',
+        )}
+      >
+        <span className="font-heading font-semibold tracking-wide text-foreground">{activeRegion.name}</span>
+        {regionStats && (
+          <Badge variant={regionStats.collected === regionStats.total ? 'ok' : 'warn'} className="numeric">
+            {regionStats.percent}% · {regionStats.collected}/{regionStats.total}
+          </Badge>
         )}
         {activeRegion.layers.length > 1 && (
-          <div className="pointer-events-auto ml-1 flex gap-1 border-l border-border pl-2.5">
-            {activeRegion.layers.map((layer) => {
-              const on = activeLayer.id === layer.id;
-              return (
-                <button
-                  key={layer.id}
-                  type="button"
-                  onClick={() => setRegionLayer(activeRegion.id, layer.id)}
-                  className={cn(
-                    'inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] transition-colors',
-                    on
-                      ? 'border-brand-dim bg-[#221d12] text-brand'
-                      : 'border-border bg-secondary text-muted-foreground hover:text-foreground',
-                  )}
-                >
+          <>
+            <Separator orientation="vertical" className="h-4" />
+            <ToggleGroup
+              type="single"
+              value={activeLayer.id}
+              onValueChange={(val) => {
+                if (val) setRegionLayer(activeRegion.id, val);
+              }}
+              className="border-0 bg-transparent p-0"
+            >
+              {activeRegion.layers.map((layer) => (
+                <ToggleGroupItem key={layer.id} value={layer.id} className="h-6 px-2 text-[11px]">
                   {layer.id === 'winter' ? <Snowflake className="size-3" /> : <Sun className="size-3" />}
                   {layer.label}
-                </button>
-              );
-            })}
-          </div>
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </>
         )}
       </div>
 
-      {/* Top-Right Floating Map Controls (+ / - / Frame Missing / Reset) */}
-      <div className="absolute top-4 right-4 z-30 flex flex-col gap-1.5">
-        <MapIconButton title="Zoom in" onClick={() => setZoom((z) => Math.min(5.5, Number((z * 1.28).toFixed(3))))}>
+      {/* TOP-RIGHT FLOATING MAP CONTROLS */}
+      <div data-map-hud className="absolute top-3 right-3 z-30 flex flex-col gap-1.5">
+        <MapToolButton label="Zoom in" onClick={() => setZoom((z) => Math.min(5.5, Number((z * 1.28).toFixed(3))))}>
           <Plus className="size-4" />
-        </MapIconButton>
-        <MapIconButton title="Zoom out" onClick={() => setZoom((z) => Math.max(0.7, Number((z / 1.28).toFixed(3))))}>
+        </MapToolButton>
+        <MapToolButton label="Zoom out" onClick={() => setZoom((z) => Math.max(0.65, Number((z / 1.28).toFixed(3))))}>
           <Minus className="size-4" />
-        </MapIconButton>
-        <MapIconButton title="Frame missing items" onClick={frameMissing}>
+        </MapToolButton>
+        <MapToolButton label="Frame missing collectibles" onClick={frameMissing}>
           <Crosshair className="size-4" />
-        </MapIconButton>
-        <MapIconButton
-          title="Reset view"
+        </MapToolButton>
+        <MapToolButton
+          label={showBellLabels ? 'Hide bell labels' : 'Show bell labels'}
+          active={showBellLabels}
+          onClick={() => setShowBellLabels(!showBellLabels)}
+        >
+          <Tag className="size-3.5" />
+        </MapToolButton>
+        <MapToolButton
+          label="Reset view"
           onClick={() => {
-            setZoom(1.08);
-            setPan({ x: 0, y: 0 });
+            setZoom(1.04);
+            setPan({ x: drawerOffsetX, y: 0 });
           }}
         >
           <RotateCcw className="size-3.5" />
-        </MapIconButton>
+        </MapToolButton>
       </div>
 
-      {/* Bottom-Left Floating Legend */}
-      <div className="pointer-events-none absolute bottom-4 left-4 z-30 flex flex-wrap items-center gap-3.5 rounded-lg border border-border bg-card/90 px-3 py-1.5 text-[11px] text-muted-foreground shadow-lg backdrop-blur-sm">
+      {/* BOTTOM FLOATING LEGEND */}
+      <div
+        data-map-hud
+        className={cn(
+          'pointer-events-none absolute bottom-3 z-30 hidden items-center gap-3.5 rounded-lg border border-border/80 bg-card/88 px-3 py-1.5 text-[11px] text-muted-foreground shadow-lg backdrop-blur-md md:flex',
+          mapDrawerOpen ? 'left-[398px]' : 'left-3',
+        )}
+      >
         <span className="flex items-center gap-1.5">
           <i className="inline-block size-2.5 rounded-full border-2 border-cinnabar bg-[#1c1010]" />
-          Missing
+          Missing ({missingPoints.length})
         </span>
         <span className="flex items-center gap-1.5">
           <i className="inline-block size-2 rounded-full bg-muted-foreground/70" />
           Collected
         </span>
         <span className="flex items-center gap-1.5">
-          <i className="inline-block size-2.5 rounded-full border border-dashed border-cinnabar" />
-          Edge / approximate
+          <Eye className="size-3 text-brand" />
+          Scroll to zoom · Drag to pan
+        </span>
+        <span className="numeric border-l border-border pl-2.5 text-[10.5px] text-foreground/80">
+          {Math.round(zoom * 100)}%
         </span>
       </div>
 
-      {/* Floating Marker Popup Card (Bottom-Right inside Map Viewport) */}
+      {/* FLOATING MARKER INSPECTOR POPUP (Bottom-Right) */}
       {selectedEntry && (
         <FloatingMarkerPopup
           entry={selectedEntry}
@@ -471,36 +572,37 @@ export function MapCanvas() {
         />
       )}
 
-      {/* Floating Quest Step Card when a Quest Target Pin is active */}
+      {/* FLOATING QUEST TARGET POPUP (Bottom-Right) */}
       {!selectedEntry && activeQuestPin && activeQuestPin.mapRegion === activeRegion.id && (
         <div
-          data-map-popup
-          className="absolute right-4 bottom-4 z-40 w-[330px] max-w-[calc(100%-2rem)] overflow-hidden rounded-xl border border-brand-dim bg-popover/96 p-4 shadow-[0_16px_48px_rgba(0,0,0,0.75)] backdrop-blur-md"
+          data-map-hud
+          className="absolute right-3 bottom-3 z-40 w-[340px] max-w-[calc(100%-1.5rem)] overflow-hidden rounded-xl border border-brand-dim bg-popover/96 p-4 shadow-[0_20px_60px_rgba(0,0,0,0.8)] backdrop-blur-md"
         >
-          <button
-            type="button"
-            title="Close"
-            onClick={() => setActiveQuestPin(null)}
-            className="absolute top-3 right-3 rounded p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          >
-            <X className="size-3.5" />
-          </button>
+          <HintTooltip label="Close" side="left">
+            <button
+              type="button"
+              onClick={() => setActiveQuestPin(null)}
+              className="absolute top-3 right-3 cursor-pointer rounded p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <X className="size-3.5" />
+            </button>
+          </HintTooltip>
           <div className="pr-6">
-            <div className="text-[10px] font-medium tracking-[0.1em] text-brand uppercase">
-              Quest target · {activeQuestPin.categoryName}
+            <div className="text-[10px] font-semibold tracking-[0.12em] text-brand uppercase">
+              Quest Target · {activeQuestPin.categoryName}
             </div>
-            <h4 className="mt-0.5 text-[15px] leading-tight font-semibold text-foreground">
+            <h4 className="mt-0.5 font-heading text-[15px] leading-tight font-semibold text-foreground">
               {activeQuestPin.questTitle}
             </h4>
           </div>
-          <div className="mt-2.5 border-l-2 border-brand-dim pl-2.5 text-xs leading-relaxed text-[#e8e4da]">
+          <div className="mt-2.5 border-l-2 border-brand-dim pl-2.5 text-xs leading-relaxed text-foreground/95">
             {activeQuestPin.stepText}
           </div>
           {activeQuestPin.details && (
             <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">{activeQuestPin.details}</p>
           )}
           {!activeQuestPin.insideMap && (
-            <div className="mt-2 text-[10.5px] text-ochre">Approximate position outside the painted region bounds.</div>
+            <div className="mt-2 text-[10.5px] text-ochre">Approximate position outside painted region bounds.</div>
           )}
         </div>
       )}
@@ -508,24 +610,33 @@ export function MapCanvas() {
   );
 }
 
-function MapIconButton({
-  title,
+function MapToolButton({
+  label,
+  active,
   onClick,
   children,
 }: {
-  title: string;
+  label: string;
+  active?: boolean;
   onClick: () => void;
   children: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      title={title}
-      onClick={onClick}
-      className="flex size-9 cursor-pointer items-center justify-center rounded-lg border border-border bg-card/92 text-foreground shadow-lg backdrop-blur-sm transition-colors hover:border-brand-dim hover:text-brand"
-    >
-      {children}
-    </button>
+    <HintTooltip label={label} side="left">
+      <button
+        type="button"
+        aria-label={label}
+        onClick={onClick}
+        className={cn(
+          'flex size-9 cursor-pointer items-center justify-center rounded-lg border bg-card/92 shadow-lg backdrop-blur-md transition-colors',
+          active
+            ? 'border-brand-dim text-brand'
+            : 'border-border/90 text-foreground hover:border-brand-dim hover:text-brand',
+        )}
+      >
+        {children}
+      </button>
+    </HintTooltip>
   );
 }
 
@@ -545,44 +656,42 @@ function FloatingMarkerPopup({
 
   return (
     <div
-      data-map-popup
-      className="absolute right-4 bottom-4 z-40 w-[330px] max-w-[calc(100%-2rem)] overflow-hidden rounded-xl border border-border bg-popover/96 p-4 shadow-[0_16px_48px_rgba(0,0,0,0.75)] backdrop-blur-md"
+      data-map-hud
+      className="absolute right-3 bottom-3 z-40 w-[340px] max-w-[calc(100%-1.5rem)] overflow-hidden rounded-xl border border-border bg-popover/96 p-4 shadow-[0_20px_60px_rgba(0,0,0,0.8)] backdrop-blur-md"
     >
-      <button
-        type="button"
-        title="Close"
-        onClick={onClose}
-        className="absolute top-3 right-3 rounded p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-      >
-        <X className="size-3.5" />
-      </button>
+      <HintTooltip label="Close" side="left">
+        <button
+          type="button"
+          onClick={onClose}
+          className="absolute top-3 right-3 cursor-pointer rounded p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        >
+          <X className="size-3.5" />
+        </button>
+      </HintTooltip>
 
       <div className="flex items-center gap-3 pr-6">
         {icon && (
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-[#101318] p-1.5">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-[#101318] p-1.5">
             <img src={icon} alt="" className="size-full object-contain" />
           </div>
         )}
         <div className="min-w-0">
-          <div className="text-[10px] font-medium tracking-[0.1em] text-brand uppercase">
+          <div className="text-[10px] font-semibold tracking-[0.12em] text-brand uppercase">
             {entry.cat} · {entry.subMapName}
           </div>
-          <h4 className="mt-0.5 text-[15px] leading-tight font-semibold text-foreground">{entry.name}</h4>
+          <h4 className="mt-0.5 font-heading text-[15px] leading-tight font-semibold text-foreground">{entry.name}</h4>
         </div>
       </div>
 
-      <div
-        className={cn(
-          'mt-2.5 text-xs font-semibold',
-          done ? 'text-jade' : entry.status === 'oldcycle' ? 'text-ochre' : 'text-cinnabar',
-        )}
-      >
-        {done ? 'Collected' : entry.status === 'oldcycle' ? 'Owned from an earlier cycle — not counted' : 'Missing'}
-        {!entry.insideMap && <span className="ml-2 font-normal text-muted-foreground">(edge of map)</span>}
+      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+        <Badge variant={done ? 'ok' : entry.status === 'oldcycle' ? 'warn' : 'bad'}>
+          {done ? 'Collected' : entry.status === 'oldcycle' ? 'Owned from earlier cycle' : 'Missing'}
+        </Badge>
+        {!entry.insideMap && <Badge variant="outline">Edge of map</Badge>}
       </div>
 
-      {entry.how && <div className="mt-2 text-[11px] text-muted-foreground">{entry.how}</div>}
-      {entry.petal && <div className="mt-1 text-[11px] text-ochre">Memory petal: {entry.petal}</div>}
+      {entry.how && <div className="mt-2.5 rounded-md bg-secondary/70 px-2.5 py-1.5 text-[11px]">{entry.how}</div>}
+      {entry.petal && <div className="mt-1.5 text-[11px] text-ochre">Memory petal: {entry.petal}</div>}
 
       {entry.description && (
         <div className="scroll-thin mt-2.5 max-h-32 overflow-y-auto border-l-2 border-brand-dim pl-2.5 text-xs leading-relaxed whitespace-pre-line text-[#d4c9a8]">

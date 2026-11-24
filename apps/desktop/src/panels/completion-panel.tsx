@@ -1,8 +1,10 @@
-import { CheckCircle2, ChevronDown, ChevronRight, LocateFixed } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronRight, LocateFixed, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { categoryIconUrl } from '@/components/game-assets';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
+import { HintTooltip } from '@/components/ui/tooltip';
 import { useApp } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
@@ -11,11 +13,13 @@ export function CompletionPanel() {
   const pending = useApp((s) => s.pending);
   const activeMapRegion = useApp((s) => s.activeMapRegion);
   const setActiveMapRegion = useApp((s) => s.setActiveMapRegion);
+  const setHoveredEntryKey = useApp((s) => s.setHoveredEntryKey);
   const focusOnMap = useApp((s) => s.focusOnMap);
   const markCompletionEntries = useApp((s) => s.markCompletionEntries);
 
   const [openCats, setOpenCats] = useState<Set<string>>(() => new Set(['challenge', 'bell', 'weapon', 'accessory']));
   const [showDone, setShowDone] = useState(false);
+  const [query, setQuery] = useState('');
 
   const activeRegion = useMemo(() => {
     if (!world) return null;
@@ -24,6 +28,7 @@ export function CompletionPanel() {
 
   const categories = useMemo(() => {
     if (!world || !activeRegion) return [];
+    const needle = query.trim().toLowerCase();
     return world.categories
       .filter((c) => !c.extra)
       .map((cat) => {
@@ -38,15 +43,24 @@ export function CompletionPanel() {
           return true;
         });
         const cur = list.filter((e) => e.status === 'done').length;
-        return { cat, list, cur, tot: list.length };
+        const filtered = needle
+          ? list.filter(
+              (e) =>
+                e.name.toLowerCase().includes(needle) ||
+                e.subMapName.toLowerCase().includes(needle) ||
+                (e.how?.toLowerCase().includes(needle) ?? false),
+            )
+          : list;
+        return { cat, list, filtered, cur, tot: list.length };
       });
-  }, [activeRegion, world]);
+  }, [activeRegion, query, world]);
 
   if (!world || !activeRegion) {
     return <div className="p-4 text-center text-xs text-muted-foreground">Load a save to see completion.</div>;
   }
 
   const busy = pending !== null;
+  const searching = query.trim().length > 0;
 
   function toggleCat(id: string) {
     setOpenCats((prev) => {
@@ -59,7 +73,7 @@ export function CompletionPanel() {
 
   return (
     <div className="space-y-3">
-      {/* Region chips (rchips) */}
+      {/* Compact Region Chips */}
       <div className="flex flex-wrap gap-1.5">
         {world.regions.map((r) => {
           const on = r.id === activeRegion.id;
@@ -87,7 +101,7 @@ export function CompletionPanel() {
       {/* Region heading + giant antique-gold percentage */}
       <div className="flex items-end justify-between border-b border-border px-1 pb-2.5">
         <div className="min-w-0">
-          <h3 className="text-[16px] font-semibold tracking-[0.04em] uppercase">{activeRegion.name}</h3>
+          <h3 className="text-[15px] font-semibold tracking-[0.04em] uppercase">{activeRegion.name}</h3>
           <div className="mt-0.5 text-[11px] text-muted-foreground">
             {activeRegion.collected} / {activeRegion.total} collected
           </div>
@@ -98,14 +112,26 @@ export function CompletionPanel() {
         </div>
       </div>
 
+      {/* Region-scoped filter */}
+      <div className="relative">
+        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={`Filter ${activeRegion.name} items…`}
+          className="h-7.5 pl-8 text-xs"
+        />
+      </div>
+
       {/* Category cards with 3px progress bars & game ink icons */}
       <div className="space-y-1.5">
-        {categories.map(({ cat, list, cur, tot }) => {
+        {categories.map(({ cat, list, filtered, cur, tot }) => {
+          if (searching && filtered.length === 0) return null;
           const full = tot > 0 && cur === tot;
-          const open = openCats.has(cat.id);
+          const open = searching || openCats.has(cat.id);
           const pct = tot > 0 ? Math.round((cur / tot) * 100) : 100;
           const icon = categoryIconUrl(cat.id, false);
-          const visible = showDone ? list : list.filter((e) => e.status !== 'done');
+          const visible = showDone || searching ? filtered : filtered.filter((e) => e.status !== 'done');
           const missingKeys = list.filter((e) => e.status !== 'done').map((e) => e.key);
 
           return (
@@ -163,9 +189,23 @@ export function CompletionPanel() {
                         return (
                           <div
                             key={entry.key}
-                            className="flex items-center gap-2 border-t border-border/50 py-1.5 first:border-t-0"
+                            className="flex items-center gap-2 rounded-md border-t border-border/50 px-1 py-1.5 transition-colors first:border-t-0 hover:bg-accent/35"
                           >
-                            <div className="min-w-0 flex-1">
+                            <button
+                              type="button"
+                              disabled={!locatable}
+                              onMouseEnter={() => setHoveredEntryKey(entry.key)}
+                              onMouseLeave={() => setHoveredEntryKey(null)}
+                              onFocus={() => setHoveredEntryKey(entry.key)}
+                              onBlur={() => setHoveredEntryKey(null)}
+                              onClick={() => {
+                                if (entry.mapRegion) focusOnMap(entry.mapRegion, entry.key);
+                              }}
+                              className={cn(
+                                'min-w-0 flex-1 text-left',
+                                locatable ? 'cursor-pointer' : 'cursor-default',
+                              )}
+                            >
                               <div className={cn('text-xs leading-snug', done && 'text-muted-foreground line-through')}>
                                 {entry.name}
                               </div>
@@ -182,39 +222,43 @@ export function CompletionPanel() {
                                     ? ` · ${entry.how}`
                                     : ''}
                               </div>
-                            </div>
+                            </button>
 
                             {!done && (
-                              <button
-                                type="button"
-                                disabled={busy}
-                                title="Mark as collected in save"
-                                onClick={() =>
-                                  void markCompletionEntries([entry.key], `Marked ${entry.name} as collected`)
-                                }
-                                className="flex size-6.5 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:border-jade hover:text-jade disabled:opacity-40"
-                              >
-                                <CheckCircle2 className="size-3.5" />
-                              </button>
+                              <HintTooltip label="Mark as collected in save" side="top">
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  aria-label={`Mark ${entry.name} collected`}
+                                  onClick={() =>
+                                    void markCompletionEntries([entry.key], `Marked ${entry.name} as collected`)
+                                  }
+                                  className="flex size-6.5 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:border-jade hover:text-jade disabled:opacity-40"
+                                >
+                                  <CheckCircle2 className="size-3.5" />
+                                </button>
+                              </HintTooltip>
                             )}
 
                             {locatable && (
-                              <button
-                                type="button"
-                                title="Locate on map"
-                                onClick={() => {
-                                  if (entry.mapRegion) focusOnMap(entry.mapRegion, entry.key);
-                                }}
-                                className="flex size-6.5 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border text-brand transition-colors hover:border-brand"
-                              >
-                                <LocateFixed className="size-3.5" />
-                              </button>
+                              <HintTooltip label="Focus pin on map" side="top">
+                                <button
+                                  type="button"
+                                  aria-label={`Locate ${entry.name} on map`}
+                                  onClick={() => {
+                                    if (entry.mapRegion) focusOnMap(entry.mapRegion, entry.key);
+                                  }}
+                                  className="flex size-6.5 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border text-brand transition-colors hover:border-brand"
+                                >
+                                  <LocateFixed className="size-3.5" />
+                                </button>
+                              </HintTooltip>
                             )}
                           </div>
                         );
                       })}
 
-                      {missingKeys.length > 1 && (
+                      {!searching && missingKeys.length > 1 && (
                         <div className="mt-1.5 border-t border-border/50 pt-1.5">
                           <Button
                             size="xs"

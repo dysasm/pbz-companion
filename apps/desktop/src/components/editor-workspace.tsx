@@ -1,16 +1,14 @@
-import { Backpack, Code2, LayoutDashboard, Settings, Shield, Swords } from 'lucide-react';
+import { Backpack, Code2, Settings, Shield, Swords } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { type EditorTab, useApp } from '@/lib/store';
-import { cn } from '@/lib/utils';
 import { GearScreen } from '@/screens/gear';
 import { InventoryScreen } from '@/screens/inventory';
-import { OverviewScreen } from '@/screens/overview';
 import { RawScreen } from '@/screens/raw';
 import { SettingsScreen } from '@/screens/settings';
 import { WeaponsScreen } from '@/screens/weapons';
 
 const EDITOR_TABS: Array<{ id: EditorTab; label: string; icon: ReactNode }> = [
-  { id: 'overview', label: 'Overview & Resources', icon: <LayoutDashboard /> },
   { id: 'weapons', label: 'Weapons & Edges', icon: <Swords /> },
   { id: 'gear', label: 'Accessories & Meds', icon: <Shield /> },
   { id: 'inventory', label: 'Inventory', icon: <Backpack /> },
@@ -24,31 +22,24 @@ export function EditorWorkspace() {
 
   return (
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
-      <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-border bg-card/80 px-5 py-2">
-        {EDITOR_TABS.map((t) => {
-          const active = editorTab === t.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setEditorTab(t.id)}
-              className={cn(
-                'inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors [&_svg]:size-3.5',
-                active
-                  ? 'border-brand-dim/70 bg-[#221d12] text-brand'
-                  : 'border-transparent text-muted-foreground hover:bg-secondary hover:text-foreground',
-              )}
-            >
-              {t.icon}
-              {t.label}
-            </button>
-          );
-        })}
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card/75 px-6 py-2">
+        <Tabs value={editorTab} onValueChange={(v) => setEditorTab(v as EditorTab)}>
+          <TabsList>
+            {EDITOR_TABS.map((t) => (
+              <TabsTrigger key={t.id} value={t.id}>
+                {t.icon}
+                <span>{t.label}</span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+        <div className="hidden text-[11px] text-muted-foreground lg:block">
+          All edits stage in memory until you press <span className="font-mono text-foreground">Ctrl+S</span>
+        </div>
       </div>
 
       <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[1180px] px-7 py-6">
-          {editorTab === 'overview' && <OverviewScreen />}
+        <div className="mx-auto w-full max-w-[1220px] px-7 py-6 pb-12">
           {editorTab === 'weapons' && <WeaponsScreen />}
           {editorTab === 'gear' && <GearScreen />}
           {editorTab === 'inventory' && <InventoryScreen />}
