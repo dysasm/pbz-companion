@@ -454,11 +454,10 @@ export function MapCanvas() {
               />
             )}
 
-            {/* Original Wuxia Map Markers:
-                - Missing: Crimson-lacquer rotated diamond talisman seal (distinct silhouette + shape)
-                - Discovered Bells: Clean floating Crane Bell landmark icon (no plastic bubble)
-                - Collected: Subtle muted ink-slate pip so artwork breathes
-                - Focus/Selected: Antique-gold corner-reticle diamond frame */}
+            {/* High-Contrast Circular Map Medallions:
+                - Missing: 32px dark-crimson medallion + cinnabar rim + pulse (crisp white icon)
+                - Discovered Bells: 30px obsidian coin + antique-gold rim (instantly legible on busy mountains)
+                - Collected: 24px round dark-jade medallion at 85% opacity (clean & readable, never lost in rocks) */}
             {visibleEntries.map((entry) => {
               if (entry.u === null || entry.v === null) return null;
               const done = entry.status === 'done';
@@ -469,7 +468,7 @@ export function MapCanvas() {
               const iconSrc = done && isBell ? mapBellIconUrl() : entryIconUrl(entry.cat, entry.arr);
               const invScale = 1 / Math.max(0.8, Math.min(3.5, zoom));
 
-              // 1. Discovered Bells — Clean floating Crane Bell landmark (no heavy box/circle)
+              // 1. Discovered Bells — Round obsidian coin with antique-gold rim
               if (done && isBell) {
                 return (
                   <button
@@ -487,24 +486,21 @@ export function MapCanvas() {
                       transform: `translate(-50%, -50%) scale(${invScale})`,
                     }}
                     className={cn(
-                      'group absolute z-10 flex size-7 cursor-pointer items-center justify-center rounded-md outline-none transition-transform hover:z-30 hover:scale-120 focus-visible:ring-2 focus-visible:ring-brand',
-                      active && 'z-30 scale-125',
+                      'group absolute z-10 flex size-7.5 cursor-pointer items-center justify-center rounded-full border-[1.5px] border-brand/80 bg-[#121418]/92 shadow-[0_2px_8px_rgba(0,0,0,0.95)] outline-none transition-all hover:z-30 hover:scale-115 hover:border-brand focus-visible:ring-2 focus-visible:ring-brand',
+                      active && 'z-30 scale-115 border-brand ring-2 ring-brand ring-offset-2 ring-offset-[#0a0c0e]',
                     )}
                   >
-                    {active && (
-                      <span className="pointer-events-none absolute -inset-1 rotate-45 rounded-[3px] border border-brand bg-brand/15 shadow-[0_0_12px_rgba(217,185,106,0.45)]" />
-                    )}
                     {iconSrc && (
                       <img
                         src={iconSrc}
                         alt=""
                         draggable={false}
-                        className="relative size-6 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]"
+                        className="size-5 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
                       />
                     )}
                     <span
                       className={cn(
-                        'pointer-events-none absolute bottom-8 left-1/2 -translate-x-1/2 rounded border border-brand-dim/70 bg-[#111317]/95 px-2 py-0.5 text-[10px] font-medium whitespace-nowrap text-[#f2e2b6] shadow-lg transition-opacity',
+                        'pointer-events-none absolute bottom-9 left-1/2 -translate-x-1/2 rounded-md border border-brand-dim/80 bg-[#111317]/95 px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap text-[#f2e2b6] shadow-lg transition-opacity',
                         active || showBellLabels ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
                       )}
                     >
@@ -514,7 +510,7 @@ export function MapCanvas() {
                 );
               }
 
-              // 2. Missing Collectibles — Crimson-lacquer wuxia diamond seal (distinct shape + glowing ember)
+              // 2. Missing Collectibles — High-contrast round dark-crimson medallion + cinnabar rim
               if (!done) {
                 return (
                   <button
@@ -532,30 +528,24 @@ export function MapCanvas() {
                       transform: `translate(-50%, -50%) scale(${invScale})`,
                     }}
                     className={cn(
-                      'group absolute z-20 flex size-7 cursor-pointer items-center justify-center outline-none transition-transform hover:z-30 hover:scale-120 focus-visible:ring-2 focus-visible:ring-brand',
-                      active && 'z-30 scale-125',
+                      'pbz-pin-missing group absolute z-20 flex size-8 cursor-pointer items-center justify-center rounded-full border-2 border-cinnabar bg-[#1c1011]/95 shadow-[0_3px_12px_rgba(0,0,0,0.95)] outline-none transition-all hover:z-30 hover:scale-115 focus-visible:ring-2 focus-visible:ring-brand',
+                      !entry.insideMap && 'border-dashed',
+                      active && 'z-30 scale-115 border-brand ring-2 ring-brand ring-offset-2 ring-offset-[#0a0c0e]',
                     )}
                   >
-                    <span
-                      className={cn(
-                        'pbz-pin-missing absolute inset-0.5 rotate-45 rounded-[3px] border-[1.5px] bg-[linear-gradient(145deg,#331817_0%,#141114_100%)] shadow-[0_3px_10px_rgba(0,0,0,0.9)] transition-colors',
-                        active ? 'border-brand shadow-[0_0_14px_rgba(217,185,106,0.55)]' : 'border-cinnabar',
-                        !entry.insideMap && 'border-dashed',
-                      )}
-                    />
                     {iconSrc ? (
                       <img
                         src={iconSrc}
                         alt=""
                         draggable={false}
-                        className="relative size-4 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
+                        className="size-4.5 object-contain brightness-110 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
                       />
                     ) : (
-                      <span className="relative size-1.5 rotate-45 bg-cinnabar" />
+                      <span className="size-2 rounded-full bg-cinnabar" />
                     )}
                     <span
                       className={cn(
-                        'pointer-events-none absolute bottom-8 left-1/2 -translate-x-1/2 rounded border border-cinnabar/55 bg-[#150f10]/95 px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap text-[#ffb5a8] shadow-lg transition-opacity',
+                        'pointer-events-none absolute bottom-9.5 left-1/2 -translate-x-1/2 rounded-md border border-cinnabar/60 bg-[#150f10]/95 px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-[#ffb5a8] shadow-lg transition-opacity',
                         active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
                       )}
                     >
@@ -565,7 +555,7 @@ export function MapCanvas() {
                 );
               }
 
-              // 3. Collected Collectibles — Subtle dark-jade ink token (unobtrusive, lets artwork shine)
+              // 3. Collected Collectibles — Clean round dark-jade medallion (clearly visible, calm hierarchy)
               return (
                 <button
                   key={entry.key}
@@ -582,18 +572,17 @@ export function MapCanvas() {
                     transform: `translate(-50%, -50%) scale(${invScale})`,
                   }}
                   className={cn(
-                    'group absolute z-0 flex size-5 cursor-pointer items-center justify-center rounded-sm border bg-[#111516]/75 opacity-50 outline-none transition-all hover:z-20 hover:scale-120 hover:border-jade hover:opacity-100 focus-visible:ring-2 focus-visible:ring-brand',
-                    active
-                      ? 'z-30 scale-125 border-brand opacity-100 shadow-[0_0_10px_rgba(217,185,106,0.45)]'
-                      : 'border-jade/35',
+                    'group absolute z-0 flex size-6 cursor-pointer items-center justify-center rounded-full border border-jade/60 bg-[#121619]/88 opacity-85 shadow-[0_2px_6px_rgba(0,0,0,0.85)] outline-none transition-all hover:z-20 hover:scale-115 hover:border-jade hover:opacity-100 focus-visible:ring-2 focus-visible:ring-brand',
+                    active &&
+                      'z-30 scale-115 border-brand opacity-100 ring-2 ring-brand ring-offset-2 ring-offset-[#0a0c0e]',
                   )}
                 >
                   {iconSrc && (
-                    <img src={iconSrc} alt="" draggable={false} className="size-3 object-contain opacity-85" />
+                    <img src={iconSrc} alt="" draggable={false} className="size-3.5 object-contain opacity-95" />
                   )}
                   <span
                     className={cn(
-                      'pointer-events-none absolute bottom-6.5 left-1/2 -translate-x-1/2 rounded border border-border bg-[#111317]/95 px-2 py-0.5 text-[10px] font-medium whitespace-nowrap text-foreground shadow-lg transition-opacity',
+                      'pointer-events-none absolute bottom-7.5 left-1/2 -translate-x-1/2 rounded-md border border-border bg-[#111317]/95 px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap text-foreground shadow-lg transition-opacity',
                       active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
                     )}
                   >
@@ -603,7 +592,7 @@ export function MapCanvas() {
               );
             })}
 
-            {/* Antique-Gold Diamond Compass Quest Target Pin */}
+            {/* Antique-Gold Quest Target Pin */}
             {activeQuestPin && activeQuestPin.mapRegion === activeRegion.id && (
               <button
                 type="button"
@@ -617,16 +606,13 @@ export function MapCanvas() {
                   top: `${activeQuestPin.v * 100}%`,
                   transform: `translate(-50%, -50%) scale(${1 / Math.max(0.8, Math.min(3.5, zoom))})`,
                 }}
-                className="absolute z-40 flex size-7 cursor-pointer items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                className={cn(
+                  'absolute z-40 flex size-7 cursor-pointer items-center justify-center rounded-full border-2 border-brand bg-[#1b160c]/90 shadow-[0_0_0_5px_rgba(217,185,106,0.22),0_0_18px_rgba(0,0,0,0.9)] outline-none focus-visible:ring-2 focus-visible:ring-brand',
+                  !activeQuestPin.insideMap && 'border-dashed',
+                )}
               >
-                <span
-                  className={cn(
-                    'absolute inset-0.5 rotate-45 rounded-[3px] border-2 border-brand bg-brand/25 shadow-[0_0_0_5px_rgba(217,185,106,0.18),0_0_18px_rgba(0,0,0,0.85)]',
-                    !activeQuestPin.insideMap && 'border-dashed',
-                  )}
-                />
-                <span className="relative size-2 rotate-45 bg-brand" />
-                <span className="pointer-events-none absolute bottom-8 left-1/2 -translate-x-1/2 rounded border border-brand bg-[#1b160c]/95 px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-brand shadow-lg">
+                <span className="size-2.5 rounded-full bg-brand" />
+                <span className="pointer-events-none absolute bottom-9 left-1/2 -translate-x-1/2 rounded-md border border-brand bg-[#1b160c]/95 px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-brand shadow-lg">
                   {activeQuestPin.questTitle}
                 </span>
               </button>
