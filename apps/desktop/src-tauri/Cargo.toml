@@ -1,10 +1,15 @@
 [package]
 name = "pbz-desktop"
+default-run = "pbz-companion"
 description = "Phantom Blade Zero Companion & Save Editor desktop shell"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true
+
+[[bin]]
+name = "pbz-companion"
+path = "src/main.rs"
 
 [lib]
 name = "pbz_desktop_lib"
