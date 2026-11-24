@@ -66,7 +66,6 @@ export function MapCanvas() {
   const [isDragging, setIsDragging] = useState(false);
   const dragRef = useRef({ active: false, moved: false, startX: 0, startY: 0, origX: 0, origY: 0 });
 
-  // Measure exact map viewport bounds so the map plane ALWAYS matches the painting's exact aspect ratio
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return undefined;
@@ -93,7 +92,7 @@ export function MapCanvas() {
     return activeRegion.layers.find((l) => l.id === chosenId) ?? activeRegion.layers[0] ?? null;
   }, [activeRegion, mapLayers]);
 
-  // Exact pixel dimensions of the painting (zero letterboxing -> 100% pixel-accurate UV pins!)
+  // Exact fitted pixel dimensions of the map painting (zero letterboxing -> pixel-accurate markers)
   const plane = useMemo(() => {
     const aspect = activeRegion ? activeRegion.width / Math.max(1, activeRegion.height) : 1;
     const padW = Math.max(220, viewport.width * 0.94);
@@ -158,7 +157,6 @@ export function MapCanvas() {
     prevRegionRef.current = activeRegion.id;
   }, [activeRegion, mapFocus]);
 
-  // Center on requested entry or quest pin
   useEffect(() => {
     if (!mapFocus || !world) return;
     if (mapFocus.u !== undefined && mapFocus.u !== null && mapFocus.v !== undefined && mapFocus.v !== null) {
@@ -175,7 +173,6 @@ export function MapCanvas() {
     centerOnUv(entry.u, entry.v, 2.3);
   }, [centerOnUv, mapFocus, world]);
 
-  // Keyboard shortcuts while exploring the map (+/-/0/Esc)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -285,6 +282,7 @@ export function MapCanvas() {
   const imgSrc = mapImageUrl(activeLayer.path);
   const busy = pending !== null;
   const regionStats = world.regions.find((r) => r.id === activeRegion.completionRegionId);
+  const totalMissingInRegion = regionEntries.filter((e) => !e.extra && e.status !== 'done').length;
 
   function renderLayerRow(cat: CategoryProgress) {
     const on = !hiddenCats.includes(cat.id);
@@ -325,16 +323,17 @@ export function MapCanvas() {
   }
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden bg-background p-3.5">
-      {/* Clean Top Region Bar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <HintTooltip label={mapDrawerOpen ? 'Hide completion panel' : 'Show completion panel'} side="bottom">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
+      {/* Refined Underline Region Strip (minimal wuxia scroll bar, zero boxed clutter) */}
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card/60 px-3.5">
+        <div className="scroll-thin flex min-w-0 items-center gap-1 overflow-x-auto">
+          <HintTooltip label={mapDrawerOpen ? 'Collapse completion panel' : 'Expand completion panel'} side="bottom">
             <Button
               size="icon-sm"
-              variant="outline"
-              aria-label={mapDrawerOpen ? 'Hide completion panel' : 'Show completion panel'}
+              variant="ghost"
+              aria-label={mapDrawerOpen ? 'Collapse completion panel' : 'Expand completion panel'}
               onClick={() => setMapDrawerOpen(!mapDrawerOpen)}
+              className="mr-1 shrink-0"
             >
               {mapDrawerOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
             </Button>
@@ -351,38 +350,23 @@ export function MapCanvas() {
                 aria-pressed={active}
                 onClick={() => setActiveMapRegion(mr.id)}
                 className={cn(
-                  'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
-                  active
-                    ? 'border-brand-dim bg-brand-soft text-brand shadow-2xs'
-                    : 'border-border bg-card/70 text-muted-foreground hover:bg-accent hover:text-foreground',
+                  'relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 px-2.5 py-2.5 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+                  active ? 'text-brand' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
                 <span>{mr.name}</span>
                 {stats && (
-                  <span className={cn('numeric text-[11px] font-semibold', full ? 'text-jade' : 'opacity-80')}>
+                  <span className={cn('numeric text-[10.5px]', full ? 'text-jade' : 'opacity-75')}>
                     {stats.percent}%
                   </span>
                 )}
+                {active && <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-brand" />}
               </button>
             );
           })}
         </div>
 
-        <div className="flex items-center gap-2">
-          <ToggleGroup
-            type="single"
-            value={pinFilter}
-            onValueChange={(val) => {
-              if (val) setPinFilter(val as 'all' | 'missing' | 'done');
-            }}
-          >
-            <ToggleGroupItem value="missing">
-              Missing ({regionEntries.filter((e) => !e.extra && e.status !== 'done').length})
-            </ToggleGroupItem>
-            <ToggleGroupItem value="all">All</ToggleGroupItem>
-            <ToggleGroupItem value="done">Collected</ToggleGroupItem>
-          </ToggleGroup>
-
+        <div className="flex shrink-0 items-center gap-2 py-1.5">
           {activeRegion.layers.length > 1 && (
             <ToggleGroup
               type="single"
@@ -400,11 +384,11 @@ export function MapCanvas() {
             </ToggleGroup>
           )}
 
-          <HintTooltip label={rightOpen ? 'Hide inspector & layers' : 'Show inspector & layers'} side="bottom">
+          <HintTooltip label={rightOpen ? 'Collapse inspector & legend' : 'Expand inspector & legend'} side="bottom">
             <Button
               size="icon-sm"
-              variant="outline"
-              aria-label={rightOpen ? 'Hide inspector & layers' : 'Show inspector & layers'}
+              variant="ghost"
+              aria-label={rightOpen ? 'Collapse inspector & legend' : 'Expand inspector & legend'}
               onClick={() => setRightOpen(!rightOpen)}
             >
               {rightOpen ? <PanelRightClose /> : <PanelRightOpen />}
@@ -413,11 +397,11 @@ export function MapCanvas() {
         </div>
       </div>
 
-      {/* Clean 3-Pane Framed Workspace: Completion Bars (Left) | Unobstructed Map Canvas (Center) | Inspector & Always-Visible Layers (Right) */}
-      <div className="flex min-h-0 flex-1 gap-3 overflow-hidden">
-        {/* LEFT PANE: Category Progress Bars + Quests */}
+      {/* 3-Pane Workspace: Completion Progress Bars (Left) | Unobstructed Map (Center) | Inspector & Always-Visible Layers (Right) */}
+      <div className="flex min-h-0 flex-1 gap-3 overflow-hidden p-3">
+        {/* LEFT PANE: Completion Category Progress Bars + Quests */}
         {mapDrawerOpen && (
-          <aside className="flex w-[336px] shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-card/85 shadow-xs">
+          <aside className="flex w-[334px] shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-card/85 shadow-xs">
             <div className="flex items-center justify-between gap-2 border-b border-border/80 px-3 py-2">
               <Tabs value={mapDrawerTab} onValueChange={(v) => setMapDrawerTab(v as MapDrawerTab)}>
                 <TabsList>
@@ -438,7 +422,7 @@ export function MapCanvas() {
           </aside>
         )}
 
-        {/* CENTER PANE: Clean Framed Interactive Map Painting */}
+        {/* CENTER PANE: Unobstructed Hand-Painted Map with Original Wuxia Seal Markers */}
         <div
           ref={containerRef}
           onWheel={handleWheel}
@@ -450,7 +434,6 @@ export function MapCanvas() {
             isDragging ? 'cursor-grabbing' : 'cursor-grab',
           )}
         >
-          {/* Exact Pixel-Fitted Map Plane (zero letterboxing -> 100% accurate marker positions!) */}
           <div
             className={cn(
               'relative shrink-0 will-change-transform',
@@ -471,21 +454,123 @@ export function MapCanvas() {
               />
             )}
 
-            {/* Clean Circular Icon Markers (crisp hover labels, zero text-box clutter!) */}
+            {/* Original Wuxia Map Markers:
+                - Missing: Crimson-lacquer rotated diamond talisman seal (distinct silhouette + shape)
+                - Discovered Bells: Clean floating Crane Bell landmark icon (no plastic bubble)
+                - Collected: Subtle muted ink-slate pip so artwork breathes
+                - Focus/Selected: Antique-gold corner-reticle diamond frame */}
             {visibleEntries.map((entry) => {
               if (entry.u === null || entry.v === null) return null;
               const done = entry.status === 'done';
               const isBell = entry.cat === 'bell';
               const selected = selectedEntryKey === entry.key;
               const hovered = hoveredEntryKey === entry.key;
+              const active = selected || hovered;
               const iconSrc = done && isBell ? mapBellIconUrl() : entryIconUrl(entry.cat, entry.arr);
               const invScale = 1 / Math.max(0.8, Math.min(3.5, zoom));
 
+              // 1. Discovered Bells — Clean floating Crane Bell landmark (no heavy box/circle)
+              if (done && isBell) {
+                return (
+                  <button
+                    key={entry.key}
+                    type="button"
+                    aria-label={`${entry.name} — Discovered bell`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedEntryKey(entry.key);
+                      setRightOpen(true);
+                    }}
+                    style={{
+                      left: `${entry.u * 100}%`,
+                      top: `${entry.v * 100}%`,
+                      transform: `translate(-50%, -50%) scale(${invScale})`,
+                    }}
+                    className={cn(
+                      'group absolute z-10 flex size-7 cursor-pointer items-center justify-center rounded-md outline-none transition-transform hover:z-30 hover:scale-120 focus-visible:ring-2 focus-visible:ring-brand',
+                      active && 'z-30 scale-125',
+                    )}
+                  >
+                    {active && (
+                      <span className="pointer-events-none absolute -inset-1 rotate-45 rounded-[3px] border border-brand bg-brand/15 shadow-[0_0_12px_rgba(217,185,106,0.45)]" />
+                    )}
+                    {iconSrc && (
+                      <img
+                        src={iconSrc}
+                        alt=""
+                        draggable={false}
+                        className="relative size-6 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]"
+                      />
+                    )}
+                    <span
+                      className={cn(
+                        'pointer-events-none absolute bottom-8 left-1/2 -translate-x-1/2 rounded border border-brand-dim/70 bg-[#111317]/95 px-2 py-0.5 text-[10px] font-medium whitespace-nowrap text-[#f2e2b6] shadow-lg transition-opacity',
+                        active || showBellLabels ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
+                      )}
+                    >
+                      {entry.name}
+                    </span>
+                  </button>
+                );
+              }
+
+              // 2. Missing Collectibles — Crimson-lacquer wuxia diamond seal (distinct shape + glowing ember)
+              if (!done) {
+                return (
+                  <button
+                    key={entry.key}
+                    type="button"
+                    aria-label={`${entry.name} — Missing ${entry.cat}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedEntryKey(entry.key);
+                      setRightOpen(true);
+                    }}
+                    style={{
+                      left: `${entry.u * 100}%`,
+                      top: `${entry.v * 100}%`,
+                      transform: `translate(-50%, -50%) scale(${invScale})`,
+                    }}
+                    className={cn(
+                      'group absolute z-20 flex size-7 cursor-pointer items-center justify-center outline-none transition-transform hover:z-30 hover:scale-120 focus-visible:ring-2 focus-visible:ring-brand',
+                      active && 'z-30 scale-125',
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'pbz-pin-missing absolute inset-0.5 rotate-45 rounded-[3px] border-[1.5px] bg-[linear-gradient(145deg,#331817_0%,#141114_100%)] shadow-[0_3px_10px_rgba(0,0,0,0.9)] transition-colors',
+                        active ? 'border-brand shadow-[0_0_14px_rgba(217,185,106,0.55)]' : 'border-cinnabar',
+                        !entry.insideMap && 'border-dashed',
+                      )}
+                    />
+                    {iconSrc ? (
+                      <img
+                        src={iconSrc}
+                        alt=""
+                        draggable={false}
+                        className="relative size-4 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
+                      />
+                    ) : (
+                      <span className="relative size-1.5 rotate-45 bg-cinnabar" />
+                    )}
+                    <span
+                      className={cn(
+                        'pointer-events-none absolute bottom-8 left-1/2 -translate-x-1/2 rounded border border-cinnabar/55 bg-[#150f10]/95 px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap text-[#ffb5a8] shadow-lg transition-opacity',
+                        active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
+                      )}
+                    >
+                      {entry.name}
+                    </span>
+                  </button>
+                );
+              }
+
+              // 3. Collected Collectibles — Subtle dark-jade ink token (unobtrusive, lets artwork shine)
               return (
                 <button
                   key={entry.key}
                   type="button"
-                  aria-label={`${entry.name} — ${done ? (isBell ? 'Discovered bell' : 'Collected') : `Missing ${entry.cat}`}`}
+                  aria-label={`${entry.name} — Collected`}
                   onClick={(e) => {
                     e.stopPropagation();
                     setSelectedEntryKey(entry.key);
@@ -497,41 +582,19 @@ export function MapCanvas() {
                     transform: `translate(-50%, -50%) scale(${invScale})`,
                   }}
                   className={cn(
-                    'group absolute flex cursor-pointer items-center justify-center rounded-full border outline-none transition-all focus-visible:ring-2 focus-visible:ring-brand',
-                    !done &&
-                      'pbz-pin-missing z-20 size-7 border-brand bg-brand/92 shadow-lg shadow-brand/30 hover:z-30 hover:scale-115',
-                    done &&
-                      isBell &&
-                      'z-10 size-7 border-brand/60 bg-[#18181b]/90 opacity-92 shadow-md hover:z-30 hover:scale-115 hover:border-brand',
-                    done &&
-                      !isBell &&
-                      'z-0 size-5.5 border-white/20 bg-[#18181b]/75 opacity-45 hover:z-20 hover:scale-115 hover:border-brand/70 hover:opacity-95',
-                    !entry.insideMap && 'border-dashed',
-                    (selected || hovered) &&
-                      'z-30 scale-120 border-white opacity-100 ring-2 ring-white ring-offset-2 ring-offset-black',
+                    'group absolute z-0 flex size-5 cursor-pointer items-center justify-center rounded-sm border bg-[#111516]/75 opacity-50 outline-none transition-all hover:z-20 hover:scale-120 hover:border-jade hover:opacity-100 focus-visible:ring-2 focus-visible:ring-brand',
+                    active
+                      ? 'z-30 scale-125 border-brand opacity-100 shadow-[0_0_10px_rgba(217,185,106,0.45)]'
+                      : 'border-jade/35',
                   )}
                 >
-                  {iconSrc ? (
-                    <img
-                      src={iconSrc}
-                      alt=""
-                      draggable={false}
-                      className={cn('object-contain', done && !isBell ? 'size-3.5' : 'size-4.5')}
-                    />
-                  ) : (
-                    <span className="size-2 rounded-full bg-brand" />
+                  {iconSrc && (
+                    <img src={iconSrc} alt="" draggable={false} className="size-3 object-contain opacity-85" />
                   )}
-
-                  {/* Crisp hover-only label (or optional bell labels if toggled on) */}
                   <span
                     className={cn(
-                      'pointer-events-none absolute bottom-8 left-1/2 -translate-x-1/2 rounded-md border px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap shadow-lg transition-opacity',
-                      !done
-                        ? 'border-cinnabar/50 bg-[#120e0f]/95 text-[#ffb4a8]'
-                        : 'border-brand/45 bg-[#121418]/92 text-[#f3e3b5]',
-                      selected || hovered || (showBellLabels && done && isBell)
-                        ? 'opacity-100'
-                        : 'opacity-0 group-hover:opacity-100',
+                      'pointer-events-none absolute bottom-6.5 left-1/2 -translate-x-1/2 rounded border border-border bg-[#111317]/95 px-2 py-0.5 text-[10px] font-medium whitespace-nowrap text-foreground shadow-lg transition-opacity',
+                      active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
                     )}
                   >
                     {entry.name}
@@ -540,7 +603,7 @@ export function MapCanvas() {
               );
             })}
 
-            {/* Glowing Antique-Gold Quest Target Pin */}
+            {/* Antique-Gold Diamond Compass Quest Target Pin */}
             {activeQuestPin && activeQuestPin.mapRegion === activeRegion.id && (
               <button
                 type="button"
@@ -554,23 +617,26 @@ export function MapCanvas() {
                   top: `${activeQuestPin.v * 100}%`,
                   transform: `translate(-50%, -50%) scale(${1 / Math.max(0.8, Math.min(3.5, zoom))})`,
                 }}
-                className={cn(
-                  'absolute z-40 flex size-7 cursor-pointer items-center justify-center rounded-full border-2 border-brand bg-brand/25 shadow-[0_0_0_5px_rgba(217,185,106,0.22),0_0_18px_rgba(0,0,0,0.85)] outline-none focus-visible:ring-2 focus-visible:ring-brand',
-                  !activeQuestPin.insideMap && 'border-dashed',
-                )}
+                className="absolute z-40 flex size-7 cursor-pointer items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-brand"
               >
-                <span className="size-2.5 rounded-full bg-brand" />
-                <span className="pointer-events-none absolute bottom-8 left-1/2 -translate-x-1/2 rounded-md border border-brand bg-[#1b160c]/95 px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-brand shadow-lg">
+                <span
+                  className={cn(
+                    'absolute inset-0.5 rotate-45 rounded-[3px] border-2 border-brand bg-brand/25 shadow-[0_0_0_5px_rgba(217,185,106,0.18),0_0_18px_rgba(0,0,0,0.85)]',
+                    !activeQuestPin.insideMap && 'border-dashed',
+                  )}
+                />
+                <span className="relative size-2 rotate-45 bg-brand" />
+                <span className="pointer-events-none absolute bottom-8 left-1/2 -translate-x-1/2 rounded border border-brand bg-[#1b160c]/95 px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-brand shadow-lg">
                   {activeQuestPin.questTitle}
                 </span>
               </button>
             )}
           </div>
 
-          {/* Clean Top-Left Minimal Map Badge */}
+          {/* Minimal Top-Left Compass Pill */}
           <div
             data-map-hud
-            className="pointer-events-none absolute top-3 left-3 z-20 flex items-center gap-2 rounded-lg border border-border/90 bg-card/88 px-2.5 py-1 text-[11px] shadow-md backdrop-blur-md"
+            className="pointer-events-none absolute top-3 left-3 z-20 flex items-center gap-2 rounded-lg border border-border/80 bg-card/85 px-2.5 py-1 text-[11px] shadow-md backdrop-blur-md"
           >
             <span className="font-semibold text-foreground">{activeRegion.name}</span>
             <span className="text-muted-foreground">·</span>
@@ -583,10 +649,10 @@ export function MapCanvas() {
             )}
           </div>
 
-          {/* Clean Bottom-Right Compact Zoom Controls */}
+          {/* Compact Bottom-Right Map Tools */}
           <div
             data-map-hud
-            className="absolute right-3 bottom-3 z-20 flex flex-col gap-1 rounded-lg border border-border/90 bg-card/90 p-1 shadow-lg backdrop-blur-md"
+            className="absolute right-3 bottom-3 z-20 flex flex-col gap-1 rounded-lg border border-border/85 bg-card/88 p-1 shadow-lg backdrop-blur-md"
           >
             <MapToolButton
               label="Zoom in (+)"
@@ -604,7 +670,7 @@ export function MapCanvas() {
               <Crosshair className="size-3.5" />
             </MapToolButton>
             <MapToolButton
-              label={showBellLabels ? 'Hide bell labels' : 'Show bell labels'}
+              label={showBellLabels ? 'Hide bell names' : 'Show bell names'}
               active={showBellLabels}
               onClick={() => setShowBellLabels(!showBellLabels)}
             >
@@ -622,7 +688,7 @@ export function MapCanvas() {
           </div>
         </div>
 
-        {/* RIGHT PANE: Marker Inspector + Always-Visible Map Layers */}
+        {/* RIGHT PANE: Pin Inspector + Always-Visible Map Layers */}
         {rightOpen && (
           <aside className="scroll-thin flex w-[288px] shrink-0 flex-col gap-3 overflow-y-auto pr-0.5">
             {selectedEntry ? (
@@ -671,25 +737,39 @@ export function MapCanvas() {
                 <CardContent className="p-3.5 text-xs text-muted-foreground">
                   <div className="flex items-center gap-2 font-medium text-foreground">
                     <Crosshair className="size-3.5 text-brand" />
-                    Select a pin on the map
+                    Select a seal or landmark
                   </div>
                   <p className="mt-1.5 leading-relaxed">
-                    Click any marker to inspect its lore, obtain hint, and status—or mark a collectible as collected.
+                    Click any marker on the painting to read its lore, obtain hint, and status—or mark a collectible as
+                    collected.
                   </p>
                 </CardContent>
               </Card>
             )}
 
-            {/* Always-Visible Map Layers Card */}
+            {/* Always-Visible Map Legend & Filter Card */}
             <Card>
               <CardHeader className="px-3.5 py-2.5">
                 <CardTitle className="flex items-center gap-1.5 text-xs">
                   <Layers className="size-3.5 text-brand" />
-                  Map Layers
+                  Map Legend
                 </CardTitle>
-                <span className="text-[10px] text-muted-foreground">Click to toggle</span>
+                <span className="numeric text-[10px] text-muted-foreground">{visibleEntries.length} shown</span>
               </CardHeader>
               <CardContent className="space-y-3 p-3">
+                <ToggleGroup
+                  type="single"
+                  value={pinFilter}
+                  onValueChange={(val) => {
+                    if (val) setPinFilter(val as 'all' | 'missing' | 'done');
+                  }}
+                  className="grid w-full grid-cols-3"
+                >
+                  <ToggleGroupItem value="missing">Missing ({totalMissingInRegion})</ToggleGroupItem>
+                  <ToggleGroupItem value="all">All</ToggleGroupItem>
+                  <ToggleGroupItem value="done">Done</ToggleGroupItem>
+                </ToggleGroup>
+
                 <div className="space-y-1">{mainCats.map(renderLayerRow)}</div>
 
                 {extraCats.some((c) => regionEntries.some((e) => e.cat === c.id)) && (
@@ -697,7 +777,7 @@ export function MapCanvas() {
                     <Separator />
                     <div className="space-y-1">
                       <div className="px-2 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
-                        Extra Map Pins
+                        Other Markers
                       </div>
                       {extraCats.map(renderLayerRow)}
                     </div>
@@ -708,7 +788,7 @@ export function MapCanvas() {
 
                 <div className="flex items-center justify-between gap-2 px-1 text-xs">
                   <label htmlFor="map-show-collected" className="cursor-pointer leading-snug text-muted-foreground">
-                    Show collected pins
+                    Show collected tokens
                   </label>
                   <Switch
                     id="map-show-collected"
