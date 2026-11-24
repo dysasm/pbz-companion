@@ -18,7 +18,7 @@ import type {
 } from './types';
 
 export type WorkspaceMode = 'dashboard' | 'map' | 'chronicle' | 'editor';
-export type MapDrawerTab = 'completion' | 'quests' | 'layers';
+export type MapDrawerTab = 'completion' | 'quests';
 export type EditorTab = 'weapons' | 'gear' | 'inventory' | 'raw' | 'settings';
 
 interface MapFocusRequest {

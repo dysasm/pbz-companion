@@ -16,9 +16,9 @@ export interface StoryActMeta {
 
 export const STORY_ACTS: StoryActMeta[] = [
   {
-    id: 'act1',
-    actLabel: 'Act I',
-    title: 'The Fallen Valley',
+    id: 'ch1',
+    actLabel: 'Chapter 1',
+    title: 'Weeping Creek · Crimson Forest · Village of Lu',
     regions: ['XiGu', 'FuJiZhiLin', 'LuJiaCun'],
     chapters: [
       { questId: 'MainCh1-NiLiuErShang', regionName: 'Weeping Creek Valley', ponrIds: ['eldest-fu'] },
@@ -28,9 +28,9 @@ export const STORY_ACTS: StoryActMeta[] = [
     ],
   },
   {
-    id: 'act2',
-    actLabel: 'Act II',
-    title: 'City of Masks',
+    id: 'ch2',
+    actLabel: 'Chapter 2',
+    title: 'Pangzhen',
     regions: ['PangZhen'],
     chapters: [
       { questId: 'MainCh2-SiZhen', regionName: 'Pangzhen', ponrIds: [] },
@@ -39,9 +39,9 @@ export const STORY_ACTS: StoryActMeta[] = [
     ],
   },
   {
-    id: 'act3',
-    actLabel: 'Act III',
-    title: 'Beyond the Veil',
+    id: 'ch3',
+    actLabel: 'Chapter 3',
+    title: 'Meigu Lake · Mount Soulrend',
     regions: ['ZhengDaoDaYing', 'MeiGuHu', 'DengDingShanDao', 'DuanHunShan'],
     chapters: [
       { questId: 'MainCh3-PoJu', regionName: 'Pangzhen → Meigu Lake', ponrIds: [] },

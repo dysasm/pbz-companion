@@ -22,6 +22,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { categoryIconUrl } from '@/components/game-assets';
 import { StatTile } from '@/components/page';
+import { QuestCategoryBadge } from '@/components/quest-category-badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -325,7 +326,7 @@ export function OverviewScreen() {
                   ? 'Review affected quests in the Story Chronicle—eligible items can be fixed directly in your save.'
                   : nextPonr
                     ? nextPonr.note || `Check open missables in ${nextPonr.region} before crossing this gate.`
-                    : 'Every tracked missable quest and reward across all three acts is complete or safely handled.'}
+                    : 'Every tracked missable quest and reward across all three chapters is complete or safely handled.'}
               </div>
               {urgentMissables.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-0.5">
@@ -504,9 +505,7 @@ export function OverviewScreen() {
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="text-xs font-semibold text-foreground">{q.title || q.id}</span>
-                              <Badge variant="outline" className="text-[10px]">
-                                {q.categoryName}
-                              </Badge>
+                              <QuestCategoryBadge category={q.category} label={q.categoryName} />
                               {q.tracked && (
                                 <Badge variant="default" className="px-1.5 py-0 text-[9.5px]">
                                   Tracked

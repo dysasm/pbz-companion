@@ -967,7 +967,7 @@ pub fn get_completion_world(session: &SaveSession, cat: &Catalog) -> Result<Comp
                         id: l.id.clone(),
                         path: l.path.clone(),
                         label: if l.id == "winter" {
-                            "Winter".into()
+                            "Snowy".into()
                         } else {
                             "Normal".into()
                         },

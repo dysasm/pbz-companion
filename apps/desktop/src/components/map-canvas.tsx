@@ -2,6 +2,7 @@ import {
   CheckCircle2,
   Crosshair,
   Eye,
+  EyeOff,
   Minus,
   PanelLeftClose,
   PanelLeftOpen,
@@ -13,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState, type WheelEvent } from 'react';
-import { entryIconUrl, mapBellIconUrl, mapImageUrl } from '@/components/game-assets';
+import { categoryIconUrl, entryIconUrl, mapBellIconUrl, mapImageUrl } from '@/components/game-assets';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -21,10 +22,9 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { HintTooltip } from '@/components/ui/tooltip';
 import { type MapDrawerTab, useApp } from '@/lib/store';
-import type { CompletionEntryView } from '@/lib/types';
+import type { CategoryProgress, CompletionEntryView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { CompletionPanel } from '@/panels/completion-panel';
-import { LayersPanel } from '@/panels/layers-panel';
 import { QuestsPanel } from '@/panels/quests-panel';
 
 export function MapCanvas() {
@@ -39,7 +39,9 @@ export function MapCanvas() {
   const activeQuestPin = useApp((s) => s.activeQuestPin);
   const setActiveQuestPin = useApp((s) => s.setActiveQuestPin);
   const hiddenCats = useApp((s) => s.hiddenCats);
+  const toggleCategoryHidden = useApp((s) => s.toggleCategoryHidden);
   const showCollectedOnMap = useApp((s) => s.showCollectedOnMap);
+  const setShowCollectedOnMap = useApp((s) => s.setShowCollectedOnMap);
   const showBellLabels = useApp((s) => s.showBellLabels);
   const setShowBellLabels = useApp((s) => s.setShowBellLabels);
   const mapDrawerOpen = useApp((s) => s.mapDrawerOpen);
@@ -121,6 +123,9 @@ export function MapCanvas() {
     () => (selectedEntryKey ? (regionEntries.find((e) => e.key === selectedEntryKey) ?? null) : null),
     [regionEntries, selectedEntryKey],
   );
+
+  const mainCats = useMemo(() => world?.categories.filter((c) => !c.extra) ?? [], [world]);
+  const extraCats = useMemo(() => world?.categories.filter((c) => c.extra) ?? [], [world]);
 
   const drawerOffsetX = mapDrawerOpen ? 190 : 0;
 
@@ -252,6 +257,40 @@ export function MapCanvas() {
   const showMissingLabels = zoom >= 1.5;
   const busy = pending !== null;
   const regionStats = world?.regions.find((r) => r.id === activeRegion.completionRegionId);
+  const hasPopup = Boolean(selectedEntry || (activeQuestPin && activeQuestPin.mapRegion === activeRegion.id));
+
+  function renderLayerPill(cat: CategoryProgress) {
+    const visible = !hiddenCats.includes(cat.id);
+    const list = regionEntries.filter((e) => e.cat === cat.id);
+    if (list.length === 0) return null;
+    const miss = list.filter((e) => e.status !== 'done').length;
+    const icon = categoryIconUrl(cat.id, cat.extra);
+    const tip = `${cat.name} · ${miss > 0 ? `${miss} missing of ${list.length}` : `${list.length} on map`} (${visible ? 'Click to hide' : 'Click to show'})`;
+
+    return (
+      <HintTooltip key={cat.id} label={tip} side="top">
+        <button
+          type="button"
+          aria-pressed={visible}
+          aria-label={tip}
+          onClick={() => toggleCategoryHidden(cat.id)}
+          className={cn(
+            'relative flex h-7.5 cursor-pointer items-center gap-1 rounded-md border px-1.5 text-[10.5px] transition-all',
+            visible
+              ? 'border-brand-dim/70 bg-[#211c11] text-foreground shadow-2xs hover:border-brand'
+              : 'border-transparent bg-secondary/50 text-muted-foreground opacity-45 hover:opacity-80',
+          )}
+        >
+          {icon && <img src={icon} alt="" draggable={false} className="size-4 object-contain" />}
+          {miss > 0 && !cat.extra ? (
+            <span className="numeric font-semibold text-ochre">{miss}</span>
+          ) : (
+            <span className="numeric text-[10px] text-muted-foreground">{list.length}</span>
+          )}
+        </button>
+      </HintTooltip>
+    );
+  }
 
   return (
     <div
@@ -429,7 +468,7 @@ export function MapCanvas() {
         )}
       </div>
 
-      {/* FLOATING LEFT GLASS-INK INSPECTOR DRAWER (Collapsible!) */}
+      {/* FLOATING LEFT GLASS-INK INSPECTOR DRAWER (Collapsible, focused on Completion + Quests) */}
       {mapDrawerOpen ? (
         <aside
           data-map-hud
@@ -440,7 +479,6 @@ export function MapCanvas() {
               <TabsList>
                 <TabsTrigger value="completion">Completion</TabsTrigger>
                 <TabsTrigger value="quests">Quests</TabsTrigger>
-                <TabsTrigger value="layers">Layers</TabsTrigger>
               </TabsList>
             </Tabs>
             <HintTooltip label="Collapse panel for full-screen map" side="right">
@@ -453,7 +491,6 @@ export function MapCanvas() {
           <div className="scroll-thin min-h-0 flex-1 overflow-y-auto p-3 pb-6">
             {mapDrawerTab === 'completion' && <CompletionPanel />}
             {mapDrawerTab === 'quests' && <QuestsPanel />}
-            {mapDrawerTab === 'layers' && <LayersPanel />}
           </div>
         </aside>
       ) : (
@@ -535,27 +572,51 @@ export function MapCanvas() {
         </MapToolButton>
       </div>
 
-      {/* BOTTOM FLOATING LEGEND */}
+      {/* ALWAYS-VISIBLE BOTTOM FLOATING LAYERS DOCK */}
       <div
         data-map-hud
         className={cn(
-          'pointer-events-none absolute bottom-3 z-30 hidden items-center gap-3.5 rounded-lg border border-border/80 bg-card/88 px-3 py-1.5 text-[11px] text-muted-foreground shadow-lg backdrop-blur-md md:flex',
+          'absolute bottom-3 z-30 flex flex-wrap items-center gap-1 rounded-xl border border-border/90 bg-card/92 px-2 py-1.5 shadow-[0_12px_40px_rgba(0,0,0,0.65)] backdrop-blur-md transition-all',
           mapDrawerOpen ? 'left-[398px]' : 'left-3',
+          hasPopup ? 'right-[360px]' : 'right-3',
+          'w-fit max-w-[calc(100%-24px)]',
         )}
       >
-        <span className="flex items-center gap-1.5">
-          <i className="inline-block size-2.5 rounded-full border-2 border-cinnabar bg-[#1c1010]" />
-          Missing ({missingPoints.length})
-        </span>
-        <span className="flex items-center gap-1.5">
-          <i className="inline-block size-2 rounded-full bg-muted-foreground/70" />
-          Collected
-        </span>
-        <span className="flex items-center gap-1.5">
-          <Eye className="size-3 text-brand" />
-          Scroll to zoom · Drag to pan
-        </span>
-        <span className="numeric border-l border-border pl-2.5 text-[10.5px] text-foreground/80">
+        <span className="px-1 text-[10px] font-semibold tracking-[0.1em] text-muted-foreground uppercase">Layers</span>
+        {mainCats.map(renderLayerPill)}
+
+        {extraCats.some((c) => regionEntries.some((e) => e.cat === c.id)) && (
+          <>
+            <Separator orientation="vertical" className="mx-0.5 h-5" />
+            {extraCats.map(renderLayerPill)}
+          </>
+        )}
+
+        <Separator orientation="vertical" className="mx-0.5 h-5" />
+
+        <HintTooltip
+          label={
+            showCollectedOnMap ? 'Hide collected pins (discovered bells stay visible)' : 'Show collected pins (dimmed)'
+          }
+          side="top"
+        >
+          <button
+            type="button"
+            aria-pressed={showCollectedOnMap}
+            onClick={() => setShowCollectedOnMap(!showCollectedOnMap)}
+            className={cn(
+              'inline-flex h-7.5 cursor-pointer items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors',
+              showCollectedOnMap
+                ? 'border-brand-dim/70 bg-[#211c11] text-brand'
+                : 'border-border/70 bg-secondary/60 text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {showCollectedOnMap ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
+            <span className="hidden xl:inline">Collected</span>
+          </button>
+        </HintTooltip>
+
+        <span className="numeric hidden pl-1 text-[10.5px] text-muted-foreground lg:inline">
           {Math.round(zoom * 100)}%
         </span>
       </div>

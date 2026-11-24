@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
+import { getQuestCategoryStyle, QuestCategoryBadge } from '@/components/quest-category-badge';
 import { useApp } from '@/lib/store';
 import type { QuestItemView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 type Filter = 'all' | 'progress' | 'notdone' | 'done';
+type CatFilter = 'all' | 'story' | 'mystery' | 'tale' | 'collect';
 type Sort = 'region' | 'story';
 
 const QLABEL: Record<QuestItemView['status'], string> = {
@@ -20,12 +22,14 @@ export function QuestsPanel() {
   const openMissable = useApp((s) => s.openMissable);
 
   const [filter, setFilter] = useState<Filter>('progress');
+  const [catFilter, setCatFilter] = useState<CatFilter>('all');
   const [sort, setSort] = useState<Sort>('region');
   const [openIds, setOpenIds] = useState<Set<string>>(() => new Set());
 
   const groups = useMemo(() => {
     if (!quests) return [];
     const visible = quests.quests.filter((q) => {
+      if (catFilter !== 'all' && q.category !== catFilter) return false;
       if (filter === 'progress') return q.status === 'progress';
       if (filter === 'notdone') return q.status !== 'done';
       if (filter === 'done') return q.status === 'done';
@@ -50,7 +54,7 @@ export function QuestsPanel() {
       byRegion.set(q.regionName, list);
     }
     return [...byRegion.entries()];
-  }, [filter, quests, sort]);
+  }, [catFilter, filter, quests, sort]);
 
   if (!quests) {
     return <div className="p-4 text-center text-xs text-muted-foreground">Load a save to see quests.</div>;
@@ -89,6 +93,40 @@ export function QuestsPanel() {
             {label} <b className="numeric ml-0.5 font-semibold text-foreground">{n}</b>
           </button>
         ))}
+      </div>
+
+      {/* Category split pills */}
+      <div className="flex flex-wrap gap-1">
+        {(
+          [
+            ['all', 'All'],
+            ['story', 'Story'],
+            ['mystery', 'Mysteries'],
+            ['tale', 'Tales'],
+            ['collect', 'Collectibles'],
+          ] as const
+        ).map(([id, label]) => {
+          const active = catFilter === id;
+          const style = id === 'all' ? null : getQuestCategoryStyle(id);
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setCatFilter(id)}
+              className={cn(
+                'inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-medium transition-colors',
+                active
+                  ? style
+                    ? style.badgeClass
+                    : 'border-brand-dim bg-[#1f1b12] text-brand'
+                  : 'border-border/80 bg-secondary/70 text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {style?.icon}
+              <span>{label}</span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Sort row */}
@@ -163,9 +201,9 @@ export function QuestsPanel() {
                         <div className={cn('leading-snug font-medium', q.status === 'done' && 'text-muted-foreground')}>
                           {q.title || q.id}
                         </div>
-                        <div className="text-[10px] text-muted-foreground">
-                          {q.categoryName}
-                          {q.tracked ? ' · tracked' : ''}
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+                          <QuestCategoryBadge category={q.category} label={q.categoryName} />
+                          {q.tracked && <span className="text-brand">· tracked</span>}
                         </div>
                         {q.status === 'progress' && q.currentStep && !open && (
                           <div className="mt-0.5 text-[10.5px] leading-snug text-[#b9a77c]">{q.currentStep}</div>

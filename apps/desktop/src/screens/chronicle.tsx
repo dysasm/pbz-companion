@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronRight,
   Flag,
+  Lock,
   MapPin,
   ScrollText,
   Search,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { EmptyPanel, PageHeader, Panel } from '@/components/page';
+import { getQuestCategoryStyle, QuestCategoryBadge } from '@/components/quest-category-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -41,6 +43,7 @@ export function ChronicleScreen() {
 
   const [selectedAct, setSelectedAct] = useState<'all' | string>('all');
   const [missFilter, setMissFilter] = useState<'all' | 'todo' | 'missed'>('all');
+  const [questCat, setQuestCat] = useState<'all' | 'mystery' | 'tale' | 'collect'>('all');
   const [questFilter, setQuestFilter] = useState<'all' | 'progress' | 'notdone' | 'done'>('all');
   const [questQuery, setQuestQuery] = useState('');
   const [openChapters, setOpenChapters] = useState<Set<string>>(() => new Set());
@@ -83,6 +86,20 @@ export function ChronicleScreen() {
     [selectedAct],
   );
 
+  const sideQuestCounts = useMemo(() => {
+    const allowedRegions =
+      selectedAct === 'all' ? null : new Set(STORY_ACTS.find((a) => a.id === selectedAct)?.regions ?? []);
+    const base = (quests?.quests ?? []).filter(
+      (q) => q.category !== 'story' && (!allowedRegions || !q.region || allowedRegions.has(q.region)),
+    );
+    return {
+      all: base.length,
+      mystery: base.filter((q) => q.category === 'mystery').length,
+      tale: base.filter((q) => q.category === 'tale').length,
+      collect: base.filter((q) => q.category === 'collect').length,
+    };
+  }, [quests, selectedAct]);
+
   const sideQuests = useMemo(() => {
     if (!quests) return [];
     const allowedRegions =
@@ -90,6 +107,7 @@ export function ChronicleScreen() {
     const needle = questQuery.trim().toLowerCase();
     return quests.quests.filter((q) => {
       if (q.category === 'story') return false;
+      if (questCat !== 'all' && q.category !== questCat) return false;
       if (allowedRegions && q.region && !allowedRegions.has(q.region)) return false;
       if (questFilter === 'progress' && q.status !== 'progress') return false;
       if (questFilter === 'notdone' && q.status === 'done') return false;
@@ -101,7 +119,7 @@ export function ChronicleScreen() {
         q.categoryName.toLowerCase().includes(needle)
       );
     });
-  }, [questFilter, questQuery, quests, selectedAct]);
+  }, [questCat, questFilter, questQuery, quests, selectedAct]);
 
   if (!quests || !missables) {
     return (
@@ -141,7 +159,7 @@ export function ChronicleScreen() {
       <div className="mx-auto w-full max-w-[1380px] space-y-6 px-7 py-6 pb-12">
         <PageHeader
           title="Story Chronicle & Quest Log"
-          description="Follow Phantom Blade Zero's 3-act story progression alongside every Point of No Return, missable quest step, and regional side tale—click Map on any step to drop an exact pin on the region painting."
+          description="Follow Phantom Blade Zero's 3-chapter main story alongside every Point of No Return, missable quest step, and regional side quest—click Map on any step to drop an exact pin on the region painting."
           actions={
             <ToggleGroup
               type="single"
@@ -170,7 +188,7 @@ export function ChronicleScreen() {
             )}
           >
             <div className="text-[10px] font-semibold tracking-[0.12em] text-brand uppercase">Full Journey</div>
-            <div className="mt-1 font-heading text-sm font-semibold">All Three Acts</div>
+            <div className="mt-1 font-heading text-sm font-semibold">All Chapters</div>
             <div className="numeric mt-1 text-[11px] text-muted-foreground">
               {quests.done}/{quests.quests.length} total quests done
             </div>
@@ -205,9 +223,9 @@ export function ChronicleScreen() {
                     </Badge>
                   ) : null}
                 </div>
-                <div className="mt-1 font-heading text-sm font-semibold">{act.title}</div>
+                <div className="mt-1 font-heading text-xs leading-snug font-semibold">{act.title}</div>
                 <div className="numeric mt-1 text-[11px] text-muted-foreground">
-                  {doneCh}/{act.chapters.length} story chapters
+                  {doneCh}/{act.chapters.length} main quests
                 </div>
               </button>
             );
@@ -332,32 +350,42 @@ export function ChronicleScreen() {
                           const items = missables.missables.filter((m) => m.ponr === p.id);
                           const visible = items.filter(matchesMissable);
                           const left = items.filter((m) => m.status !== 'done').length;
+                          const missedCount = items.filter((m) => m.status === 'missed' || m.status === 'late').length;
                           if (missFilter !== 'all' && visible.length === 0) return null;
+
+                          const gateHasMissed = p.passed && missedCount > 0;
+                          const gateAllClear = p.passed && missedCount === 0;
 
                           return (
                             <div
                               key={p.id}
-                              className="mt-2.5 rounded-xl border border-border/90 bg-background/55 p-3.5"
+                              className={cn(
+                                'mt-2.5 rounded-xl border bg-background/55 p-3.5',
+                                gateHasMissed ? 'border-cinnabar/45' : 'border-border/90',
+                              )}
                             >
                               <div className="flex items-start gap-2.5">
-                                {p.minor ? (
-                                  <Flag
-                                    className={cn(
-                                      'mt-0.5 size-4 shrink-0',
-                                      p.passed ? 'text-ochre' : 'text-muted-foreground',
-                                    )}
-                                  />
+                                {gateHasMissed ? (
+                                  <ShieldAlert className="mt-0.5 size-4 shrink-0 text-cinnabar" />
+                                ) : gateAllClear ? (
+                                  <Lock className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                                ) : p.minor ? (
+                                  <Flag className="mt-0.5 size-4 shrink-0 text-ochre" />
                                 ) : (
-                                  <ShieldAlert
-                                    className={cn('mt-0.5 size-4 shrink-0', p.passed ? 'text-cinnabar' : 'text-ochre')}
-                                  />
+                                  <ShieldAlert className="mt-0.5 size-4 shrink-0 text-ochre" />
                                 )}
                                 <div className="min-w-0 flex-1">
                                   <div className="flex flex-wrap items-center gap-2">
                                     <span className="text-xs font-semibold text-foreground">{p.name}</span>
-                                    <Badge variant={p.passed ? 'bad' : 'ok'}>
-                                      {p.passed ? 'Passed' : 'Ahead of you'}
-                                    </Badge>
+                                    {gateHasMissed ? (
+                                      <Badge variant="bad">Passed · {missedCount} missed</Badge>
+                                    ) : gateAllClear ? (
+                                      <Badge variant="secondary">Passed</Badge>
+                                    ) : left > 0 ? (
+                                      <Badge variant="warn">Ahead · {left} open</Badge>
+                                    ) : (
+                                      <Badge variant="ok">Ahead · All set</Badge>
+                                    )}
                                     {items.length > 0 && (
                                       <span className="numeric text-[11px] text-muted-foreground">
                                         {items.length - left}/{items.length} done
@@ -484,6 +512,40 @@ export function ChronicleScreen() {
               description={`${sideQuests.filter((q) => q.status === 'done').length} of ${sideQuests.length} shown quests completed`}
               contentClassName="space-y-3"
             >
+              {/* Official in-game quest category split: Mysteries / Tales / Collectibles */}
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    ['all', 'All', sideQuestCounts.all],
+                    ['mystery', 'Mysteries', sideQuestCounts.mystery],
+                    ['tale', 'Tales', sideQuestCounts.tale],
+                    ['collect', 'Collectibles', sideQuestCounts.collect],
+                  ] as const
+                ).map(([id, label, count]) => {
+                  const active = questCat === id;
+                  const style = id === 'all' ? null : getQuestCategoryStyle(id);
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setQuestCat(id)}
+                      className={cn(
+                        'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors',
+                        active
+                          ? style
+                            ? style.badgeClass
+                            : 'border-brand-dim bg-[#221d12] text-brand'
+                          : 'border-border bg-secondary/70 text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      {style?.icon}
+                      <span>{label}</span>
+                      <span className="numeric opacity-75">{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative min-w-44 flex-1">
                   <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -533,9 +595,7 @@ export function ChronicleScreen() {
                               <span className={cn('font-medium', q.status === 'done' && 'text-muted-foreground')}>
                                 {q.title || q.id}
                               </span>
-                              <Badge variant="outline" className="text-[10px]">
-                                {q.categoryName}
-                              </Badge>
+                              <QuestCategoryBadge category={q.category} label={q.categoryName} />
                             </div>
                             <div className="mt-0.5 text-[11px] text-muted-foreground">
                               {q.regionName}
