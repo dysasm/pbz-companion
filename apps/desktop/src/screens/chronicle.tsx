@@ -44,7 +44,7 @@ const ENDING_CARDS = [
     name: 'Final Battle',
     subtitle: 'True / Perfect Ending',
     requirement:
-      'Complete Secrets at the Heart of the Lake and all 5 Lóng Pillar trials (Bloodline Awakening) before Leng Tu.',
+      "Complete Secrets at the Heart of the Lake and all 5 Lóng Pillar trials (Bloodline Awakening) before crossing Inanis's warning in Mount Soulrend.",
   },
   {
     id: 'alternate' as const,

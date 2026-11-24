@@ -45,19 +45,11 @@
    "chapterNext": "The Way Forward"
   },
   {
-   "id": "leng-tu",
-   "name": "Fighting Leng Tu",
-   "region": "Mount Soulrend",
-   "tag": "dhs.击杀.冷荼",
-   "note": "Closes Secrets at the Heart of the Lake and the Lóng Pillar trials (needed for the best ending).",
-   "chapter": "A Soul's Worth"
-  },
-  {
    "id": "soulrend-end",
-   "name": "Going past Inanis's warning in the Soulrend mountains",
+   "name": "Going past Inanis's warning in Mount Soulrend",
    "region": "Mount Soulrend",
    "tag": "dhy.迎宾路.就位",
-   "note": "Leads into the final battle; you can't leave until the ending has played.",
+   "note": "The game's final Point of No Return: locks you onto Soulrend Cliff for the final battle sequence. Finish Secrets at the Heart of the Lake, all 5 Lóng Pillar trials, Spectral Blade's Primal Stones, and any remaining late-game tales before crossing.",
    "chapter": "A Soul's Worth"
   }
  ],
@@ -248,7 +240,7 @@
     "text": "Adds the Thundermoon Lantern."
    },
    "source": "BPF_XiaoZhang_XMSZ gives AC_Electrified.",
-   "ponr": "leng-tu"
+   "ponr": "soulrend-end"
   },
   {
    "id": "healers-mercy",
@@ -739,7 +731,7 @@
     "text": "Adds Freezing Chaos and Chaos Iron Fragment II if missing."
    },
    "source": "BPF_SanTouMoOuDeath (checks the equipped weapon; sets p2/p3; gives CiGuHunDun / Long).",
-   "ponr": "leng-tu"
+   "ponr": "soulrend-end"
   }
  ]
 }

@@ -566,7 +566,7 @@ mod tests {
         assert!(cat.gamedata.entries.len() > 400);
         assert_eq!(cat.gamedata.regions.len(), 8);
         assert!(cat.quests.quests.len() >= 50);
-        assert!(cat.missables.points_of_no_return.len() >= 7);
+        assert!(cat.missables.points_of_no_return.len() >= 6);
         assert!(cat.items.len() >= 700);
         assert!(!cat.positions.is_empty());
         assert!(cat.status.ready);

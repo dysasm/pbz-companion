@@ -953,7 +953,7 @@ fn build_ending_status(idx: &SaveIndex) -> EndingStatusView {
             name: "Secrets at the Heart of the Lake".into(),
             tag: "dhy.结局条件.湖心秘密".into(),
             met: heart_of_lake,
-            detail: "Required to unlock Lóng's Roar and Final Battle (complete before Leng Tu).".into(),
+            detail: "Required to unlock Lóng's Roar and Final Battle (complete before crossing Inanis's warning in Mount Soulrend).".into(),
         },
         EndingConditionView {
             id: "bloodline".into(),
