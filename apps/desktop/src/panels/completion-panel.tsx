@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { HintTooltip } from '@/components/ui/tooltip';
+import { getCategoryColor } from '@/lib/category-colors';
 import { useApp } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
@@ -173,8 +174,11 @@ export function CompletionPanel({ hideRegionChips = false }: { hideRegionChips?:
                 </span>
                 <div className="col-span-2 col-start-2 h-[3px] overflow-hidden rounded-full bg-border">
                   <div
-                    className={cn('h-full transition-all duration-300', full ? 'bg-jade' : 'bg-ochre')}
-                    style={{ width: `${pct}%` }}
+                    className="h-full transition-all duration-300"
+                    style={{
+                      width: `${pct}%`,
+                      backgroundColor: full ? 'var(--jade)' : getCategoryColor(cat.id).accent,
+                    }}
                   />
                 </div>
               </button>

@@ -19,6 +19,7 @@ import type {
 
 export type WorkspaceMode = 'dashboard' | 'map' | 'chronicle' | 'editor';
 export type MapDrawerTab = 'completion' | 'quests';
+export type ChronicleTab = 'endings' | 'missables' | 'quests';
 export type EditorTab = 'weapons' | 'gear' | 'inventory' | 'raw' | 'settings';
 
 interface MapFocusRequest {
@@ -44,6 +45,7 @@ interface AppStore {
   workspaceMode: WorkspaceMode;
   mapDrawerOpen: boolean;
   mapDrawerTab: MapDrawerTab;
+  chronicleTab: ChronicleTab;
   editorTab: EditorTab;
   searchOpen: boolean;
 
@@ -79,6 +81,8 @@ interface AppStore {
   setWorkspaceMode: (mode: WorkspaceMode) => void;
   setMapDrawerOpen: (open: boolean) => void;
   setMapDrawerTab: (tab: MapDrawerTab) => void;
+  setChronicleTab: (tab: ChronicleTab) => void;
+  openChronicle: (tab: ChronicleTab) => void;
   setEditorTab: (tab: EditorTab) => void;
   setSearchOpen: (open: boolean) => void;
   setActiveMapRegion: (mapRegionId: string) => void;
@@ -151,6 +155,7 @@ export const useApp = create<AppStore>((set, get) => ({
   workspaceMode: 'dashboard',
   mapDrawerOpen: true,
   mapDrawerTab: 'completion',
+  chronicleTab: 'endings',
   editorTab: 'weapons',
   searchOpen: false,
 
@@ -275,6 +280,10 @@ export const useApp = create<AppStore>((set, get) => ({
 
   setMapDrawerTab: (tab) => set({ mapDrawerTab: tab, mapDrawerOpen: true }),
 
+  setChronicleTab: (tab) => set({ chronicleTab: tab }),
+
+  openChronicle: (tab) => set({ workspaceMode: 'chronicle', chronicleTab: tab }),
+
   setEditorTab: (tab) => {
     set({ editorTab: tab, workspaceMode: 'editor' });
     void get().ensureEditorData(tab);
@@ -334,7 +343,7 @@ export const useApp = create<AppStore>((set, get) => ({
   },
 
   openMissable: (missableId) => {
-    set({ workspaceMode: 'chronicle', highlightMissableId: missableId });
+    set({ workspaceMode: 'chronicle', chronicleTab: 'missables', highlightMissableId: missableId });
   },
 
   ensureEditorData: async (tab, force = false) => {

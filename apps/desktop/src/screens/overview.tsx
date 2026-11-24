@@ -61,6 +61,7 @@ export function OverviewScreen() {
   const setPlayerResource = useApp((s) => s.setPlayerResource);
   const setGameOption = useApp((s) => s.setGameOption);
   const setWorkspaceMode = useApp((s) => s.setWorkspaceMode);
+  const openChronicle = useApp((s) => s.openChronicle);
   const setEditorTab = useApp((s) => s.setEditorTab);
   const setSearchOpen = useApp((s) => s.setSearchOpen);
   const focusOnMap = useApp((s) => s.focusOnMap);
@@ -284,7 +285,7 @@ export function OverviewScreen() {
                   <Compass />
                   Explore Region Map
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => setWorkspaceMode('chronicle')}>
+                <Button size="sm" variant="outline" onClick={() => openChronicle('endings')}>
                   <ScrollText />
                   Story Chronicle
                 </Button>
@@ -339,7 +340,7 @@ export function OverviewScreen() {
                     ? `Next Point of No Return: ${nextPonr.name}`
                     : 'All Story Missables Accounted For'}
               </span>
-              <Button size="xs" variant="outline" onClick={() => setWorkspaceMode('chronicle')}>
+              <Button size="xs" variant="outline" onClick={() => openChronicle('missables')}>
                 Open Story Chronicle
                 <ArrowRight />
               </Button>
@@ -503,7 +504,7 @@ export function OverviewScreen() {
                       : 'No quests currently in progress in this slot.'}
                   </CardDescription>
                 </div>
-                <Button variant="ghost" size="xs" onClick={() => setWorkspaceMode('chronicle')}>
+                <Button variant="ghost" size="xs" onClick={() => openChronicle('quests')}>
                   Full log
                   <ArrowRight />
                 </Button>

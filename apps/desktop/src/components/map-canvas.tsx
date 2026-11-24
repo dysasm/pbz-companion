@@ -16,7 +16,16 @@ import {
   Tag,
   X,
 } from 'lucide-react';
-import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState, type WheelEvent } from 'react';
+import {
+  type CSSProperties,
+  type PointerEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type WheelEvent,
+} from 'react';
 import { categoryIconUrl, entryIconUrl, mapBellIconUrl, mapImageUrl } from '@/components/game-assets';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -26,6 +35,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { HintTooltip } from '@/components/ui/tooltip';
+import { getCategoryColor } from '@/lib/category-colors';
 import { type MapDrawerTab, useApp } from '@/lib/store';
 import type { CategoryProgress, CompletionEntryView } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -290,6 +300,7 @@ export function MapCanvas() {
     if (list.length === 0) return null;
     const miss = list.filter((e) => e.status !== 'done').length;
     const icon = categoryIconUrl(cat.id, cat.extra);
+    const color = getCategoryColor(cat.id);
 
     return (
       <button
@@ -299,10 +310,14 @@ export function MapCanvas() {
         onClick={() => toggleCategoryHidden(cat.id)}
         className={cn(
           'flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
-          on ? 'bg-secondary/85 text-foreground hover:bg-accent' : 'text-muted-foreground opacity-50 hover:opacity-80',
+          on ? 'bg-secondary/85 text-foreground hover:bg-accent' : 'text-muted-foreground opacity-45 hover:opacity-80',
         )}
       >
         <span className="flex min-w-0 items-center gap-2">
+          <span
+            className="size-2 shrink-0 rounded-full"
+            style={{ backgroundColor: color.accent, opacity: on ? 1 : 0.4 }}
+          />
           {icon && <img src={icon} alt="" className="size-4 shrink-0 object-contain" />}
           <span className="truncate">{cat.name}</span>
         </span>
@@ -350,7 +365,7 @@ export function MapCanvas() {
                 aria-pressed={active}
                 onClick={() => setActiveMapRegion(mr.id)}
                 className={cn(
-                  'relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 px-2.5 py-2.5 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+                  'relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 px-2.5 py-2.5 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
                   active ? 'text-brand' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
@@ -366,24 +381,7 @@ export function MapCanvas() {
           })}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2 py-1.5">
-          {activeRegion.layers.length > 1 && (
-            <ToggleGroup
-              type="single"
-              value={activeLayer.id}
-              onValueChange={(val) => {
-                if (val) setRegionLayer(activeRegion.id, val);
-              }}
-            >
-              {activeRegion.layers.map((layer) => (
-                <ToggleGroupItem key={layer.id} value={layer.id}>
-                  {layer.id === 'winter' ? <Snowflake /> : <Sun />}
-                  {layer.label}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          )}
-
+        <div className="flex shrink-0 items-center py-1.5">
           <HintTooltip label={rightOpen ? 'Collapse inspector & legend' : 'Expand inspector & legend'} side="bottom">
             <Button
               size="icon-sm"
@@ -454,10 +452,10 @@ export function MapCanvas() {
               />
             )}
 
-            {/* High-Contrast Circular Map Medallions:
-                - Missing: 32px dark-crimson medallion + cinnabar rim + pulse (crisp white icon)
-                - Discovered Bells: 30px obsidian coin + antique-gold rim (instantly legible on busy mountains)
-                - Collected: 24px round dark-jade medallion at 85% opacity (clean & readable, never lost in rocks) */}
+            {/* Map Markers:
+                - Discovered Bells: Larger unboxed Crane Bell artwork (36px) with strong ink drop-shadow — no circle!
+                - Missing Collectibles: 32px color-coded round medallions (dark tinted fill + vivid category rim + matching pulse)
+                - Collected Collectibles: 24px color-coded round medallions (subtler opacity, still readable by category) */}
             {visibleEntries.map((entry) => {
               if (entry.u === null || entry.v === null) return null;
               const done = entry.status === 'done';
@@ -467,8 +465,9 @@ export function MapCanvas() {
               const active = selected || hovered;
               const iconSrc = done && isBell ? mapBellIconUrl() : entryIconUrl(entry.cat, entry.arr);
               const invScale = 1 / Math.max(0.8, Math.min(3.5, zoom));
+              const theme = getCategoryColor(entry.cat);
 
-              // 1. Discovered Bells — Round obsidian coin with antique-gold rim
+              // 1. Discovered Bells — Larger unboxed Crane Bell shrine landmark (no round container)
               if (done && isBell) {
                 return (
                   <button
@@ -486,8 +485,8 @@ export function MapCanvas() {
                       transform: `translate(-50%, -50%) scale(${invScale})`,
                     }}
                     className={cn(
-                      'group absolute z-10 flex size-7.5 cursor-pointer items-center justify-center rounded-full border-[1.5px] border-brand/80 bg-[#121418]/92 shadow-[0_2px_8px_rgba(0,0,0,0.95)] outline-none transition-all hover:z-30 hover:scale-115 hover:border-brand focus-visible:ring-2 focus-visible:ring-brand',
-                      active && 'z-30 scale-115 border-brand ring-2 ring-brand ring-offset-2 ring-offset-[#0a0c0e]',
+                      'group absolute z-10 flex size-9 cursor-pointer items-center justify-center rounded-full outline-none transition-transform hover:z-30 hover:scale-120 focus-visible:ring-2 focus-visible:ring-brand',
+                      active && 'z-30 scale-125',
                     )}
                   >
                     {iconSrc && (
@@ -495,12 +494,17 @@ export function MapCanvas() {
                         src={iconSrc}
                         alt=""
                         draggable={false}
-                        className="size-5 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
+                        className={cn(
+                          'size-8.5 object-contain transition-[filter]',
+                          active
+                            ? 'drop-shadow-[0_0_8px_rgba(217,185,106,0.95)] drop-shadow-[0_2px_4px_rgba(0,0,0,1)]'
+                            : 'drop-shadow-[0_0_2px_rgba(0,0,0,1)] drop-shadow-[0_3px_6px_rgba(0,0,0,0.95)]',
+                        )}
                       />
                     )}
                     <span
                       className={cn(
-                        'pointer-events-none absolute bottom-9 left-1/2 -translate-x-1/2 rounded-md border border-brand-dim/80 bg-[#111317]/95 px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap text-[#f2e2b6] shadow-lg transition-opacity',
+                        'pointer-events-none absolute bottom-10 left-1/2 -translate-x-1/2 rounded-md border border-brand-dim/80 bg-[#111317]/95 px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap text-[#f2e2b6] shadow-lg transition-opacity',
                         active || showBellLabels ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
                       )}
                     >
@@ -510,8 +514,17 @@ export function MapCanvas() {
                 );
               }
 
-              // 2. Missing Collectibles — High-contrast round dark-crimson medallion + cinnabar rim
+              // 2. Missing Collectibles — Category-colored round medallion with matching pulse ring
               if (!done) {
+                const pinStyle = {
+                  left: `${entry.u * 100}%`,
+                  top: `${entry.v * 100}%`,
+                  transform: `translate(-50%, -50%) scale(${invScale})`,
+                  borderColor: active ? 'var(--brand)' : theme.accent,
+                  backgroundColor: theme.fill,
+                  '--pin-color': theme.accent,
+                } as CSSProperties;
+
                 return (
                   <button
                     key={entry.key}
@@ -522,15 +535,11 @@ export function MapCanvas() {
                       setSelectedEntryKey(entry.key);
                       setRightOpen(true);
                     }}
-                    style={{
-                      left: `${entry.u * 100}%`,
-                      top: `${entry.v * 100}%`,
-                      transform: `translate(-50%, -50%) scale(${invScale})`,
-                    }}
+                    style={pinStyle}
                     className={cn(
-                      'pbz-pin-missing group absolute z-20 flex size-8 cursor-pointer items-center justify-center rounded-full border-2 border-cinnabar bg-[#1c1011]/95 shadow-[0_3px_12px_rgba(0,0,0,0.95)] outline-none transition-all hover:z-30 hover:scale-115 focus-visible:ring-2 focus-visible:ring-brand',
+                      'pbz-pin-missing group absolute z-20 flex size-8 cursor-pointer items-center justify-center rounded-full border-2 shadow-[0_3px_12px_rgba(0,0,0,0.95)] outline-none transition-transform hover:z-30 hover:scale-115 focus-visible:ring-2 focus-visible:ring-brand',
                       !entry.insideMap && 'border-dashed',
-                      active && 'z-30 scale-115 border-brand ring-2 ring-brand ring-offset-2 ring-offset-[#0a0c0e]',
+                      active && 'z-30 scale-120 ring-2 ring-brand ring-offset-2 ring-offset-[#0a0c0e]',
                     )}
                   >
                     {iconSrc ? (
@@ -541,11 +550,12 @@ export function MapCanvas() {
                         className="size-4.5 object-contain brightness-110 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
                       />
                     ) : (
-                      <span className="size-2 rounded-full bg-cinnabar" />
+                      <span className="size-2 rounded-full" style={{ backgroundColor: theme.accent }} />
                     )}
                     <span
+                      style={{ borderColor: `${theme.accent}99`, color: theme.label }}
                       className={cn(
-                        'pointer-events-none absolute bottom-9.5 left-1/2 -translate-x-1/2 rounded-md border border-cinnabar/60 bg-[#150f10]/95 px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-[#ffb5a8] shadow-lg transition-opacity',
+                        'pointer-events-none absolute bottom-9.5 left-1/2 -translate-x-1/2 rounded-md border bg-[#111317]/95 px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap shadow-lg transition-opacity',
                         active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
                       )}
                     >
@@ -555,7 +565,7 @@ export function MapCanvas() {
                 );
               }
 
-              // 3. Collected Collectibles — Clean round dark-jade medallion (clearly visible, calm hierarchy)
+              // 3. Collected Collectibles — Smaller category-colored round medallion (clearly visible, calm)
               return (
                 <button
                   key={entry.key}
@@ -570,19 +580,21 @@ export function MapCanvas() {
                     left: `${entry.u * 100}%`,
                     top: `${entry.v * 100}%`,
                     transform: `translate(-50%, -50%) scale(${invScale})`,
+                    borderColor: active ? 'var(--brand)' : `${theme.accent}99`,
+                    backgroundColor: `${theme.fill}e6`,
                   }}
                   className={cn(
-                    'group absolute z-0 flex size-6 cursor-pointer items-center justify-center rounded-full border border-jade/60 bg-[#121619]/88 opacity-85 shadow-[0_2px_6px_rgba(0,0,0,0.85)] outline-none transition-all hover:z-20 hover:scale-115 hover:border-jade hover:opacity-100 focus-visible:ring-2 focus-visible:ring-brand',
-                    active &&
-                      'z-30 scale-115 border-brand opacity-100 ring-2 ring-brand ring-offset-2 ring-offset-[#0a0c0e]',
+                    'group absolute z-0 flex size-6 cursor-pointer items-center justify-center rounded-full border opacity-85 shadow-[0_2px_6px_rgba(0,0,0,0.85)] outline-none transition-all hover:z-20 hover:scale-120 hover:opacity-100 focus-visible:ring-2 focus-visible:ring-brand',
+                    active && 'z-30 scale-120 opacity-100 ring-2 ring-brand ring-offset-2 ring-offset-[#0a0c0e]',
                   )}
                 >
                   {iconSrc && (
                     <img src={iconSrc} alt="" draggable={false} className="size-3.5 object-contain opacity-95" />
                   )}
                   <span
+                    style={{ borderColor: `${theme.accent}88`, color: theme.label }}
                     className={cn(
-                      'pointer-events-none absolute bottom-7.5 left-1/2 -translate-x-1/2 rounded-md border border-border bg-[#111317]/95 px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap text-foreground shadow-lg transition-opacity',
+                      'pointer-events-none absolute bottom-7.5 left-1/2 -translate-x-1/2 rounded-md border bg-[#111317]/95 px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap shadow-lg transition-opacity',
                       active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
                     )}
                   >
@@ -634,6 +646,27 @@ export function MapCanvas() {
               </>
             )}
           </div>
+
+          {/* Floating Top-Right Map State Toggle (e.g., Normal / Snowy on Crimson Forest — never shifts the region strip!) */}
+          {activeRegion.layers.length > 1 && (
+            <div data-map-hud className="absolute top-3 right-3 z-20">
+              <ToggleGroup
+                type="single"
+                value={activeLayer.id}
+                onValueChange={(val) => {
+                  if (val) setRegionLayer(activeRegion.id, val);
+                }}
+                className="bg-card/90 shadow-lg backdrop-blur-md"
+              >
+                {activeRegion.layers.map((layer) => (
+                  <ToggleGroupItem key={layer.id} value={layer.id}>
+                    {layer.id === 'winter' ? <Snowflake /> : <Sun />}
+                    {layer.label}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </div>
+          )}
 
           {/* Compact Bottom-Right Map Tools */}
           <div

@@ -86,13 +86,13 @@ export function CommandBar() {
   }
 
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-card/95 px-3.5 backdrop-blur-md">
-      {/* Left: Sanguine Emblem + Brand + Region Switcher */}
+    <header className="grid h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-border bg-card/95 px-3.5 backdrop-blur-md">
+      {/* Left: Infernal Rouge Emblem + Brand + Fixed-Width Region Switcher */}
       <div className="flex min-w-0 items-center gap-2.5">
         <button
           type="button"
           onClick={() => setWorkspaceMode('dashboard')}
-          className="flex cursor-pointer items-center gap-2.5 rounded-lg pr-1 outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex shrink-0 cursor-pointer items-center gap-2.5 rounded-lg pr-1 outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring"
         >
           <img src="/icon.png" alt="" className="size-7 rounded-md ring-1 ring-brand-dim/60" />
           <div className="hidden text-left xl:block">
@@ -111,11 +111,13 @@ export function CommandBar() {
                 <button
                   type="button"
                   aria-label="Jump to region"
-                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-secondary/80 px-2.5 text-xs font-medium text-foreground outline-none transition-colors hover:border-brand-dim focus-visible:ring-2 focus-visible:ring-ring"
+                  className="inline-flex h-8 w-[184px] shrink-0 cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-border bg-secondary/80 px-2.5 text-xs font-medium text-foreground outline-none transition-colors hover:border-brand-dim focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <MapPin className="size-3.5 text-brand" />
-                  <span className="max-w-[145px] truncate">{activeRegion?.name ?? 'Regions'}</span>
-                  <ChevronDown className="size-3 text-muted-foreground" />
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <MapPin className="size-3.5 shrink-0 text-brand" />
+                    <span className="truncate">{activeRegion?.name ?? 'Regions'}</span>
+                  </span>
+                  <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
                 </button>
               </PopoverTrigger>
               <PopoverContent align="start" className="w-80 p-2">
@@ -194,7 +196,7 @@ export function CommandBar() {
       </nav>
 
       {/* Right: Ctrl+K Search + Save/Slot Popover + Save/Discard + Settings + Theme */}
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center justify-self-end gap-1.5">
         <HintTooltip label="Quick search across regions, quests & collectibles (Ctrl+K)" side="bottom">
           <button
             type="button"
