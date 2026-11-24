@@ -448,6 +448,38 @@ pub struct OverviewView {
     pub top_medicine: String,
     pub bottom_medicine: String,
     pub counts: OverviewCounts,
+    pub ending: EndingStatusView,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EndingConditionView {
+    pub id: String,
+    pub name: String,
+    pub tag: String,
+    pub met: bool,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorldMilestoneView {
+    pub id: String,
+    pub name: String,
+    pub tag: String,
+    pub reached: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EndingStatusView {
+    pub achieved_ending: Option<String>,
+    pub achieved_ending_kind: Option<String>,
+    pub projected_ending: String,
+    pub projected_ending_kind: String,
+    pub settled: bool,
+    pub conditions: Vec<EndingConditionView>,
+    pub milestones: Vec<WorldMilestoneView>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -884,7 +916,103 @@ pub fn get_overview(session: &SaveSession, cat: &Catalog) -> Result<OverviewView
                 .map_or(0, serde_json::Map::len),
             global_tags: idx.global_tags.len(),
         },
+        ending: build_ending_status(&idx),
     })
+}
+
+fn build_ending_status(idx: &SaveIndex) -> EndingStatusView {
+    let has_tag = |t: &str| idx.global_tags.contains(t);
+
+    let heart_of_lake = has_tag("dhy.结局条件.湖心秘密");
+    let bloodline = has_tag("dhy.结局条件.血脉觉醒");
+    let flesh_lily = has_tag("dhy.结局条件.血肉之花");
+
+    let settled = has_tag("dhy.结局.结算完成") || has_tag("dhy.结局.开始结算");
+
+    let (achieved_ending, achieved_ending_kind) = if has_tag("dhy.结局.龙魔决战完美") {
+        (Some("Final Battle".into()), Some("true".into()))
+    } else if has_tag("dhy.结局.真龙之躯") {
+        (Some("Lóng's Roar".into()), Some("alternate".into()))
+    } else if has_tag("dhy.结局.影境覆灭") {
+        (Some("Annihilation".into()), Some("default".into()))
+    } else {
+        (None, None)
+    };
+
+    let (projected_ending, projected_ending_kind) = if heart_of_lake && bloodline {
+        ("Final Battle".into(), "true".into())
+    } else if heart_of_lake {
+        ("Lóng's Roar".into(), "alternate".into())
+    } else {
+        ("Annihilation".into(), "default".into())
+    };
+
+    let conditions = vec![
+        EndingConditionView {
+            id: "heart-of-lake".into(),
+            name: "Secrets at the Heart of the Lake".into(),
+            tag: "dhy.结局条件.湖心秘密".into(),
+            met: heart_of_lake,
+            detail: "Required to unlock Lóng's Roar and Final Battle (complete before Leng Tu).".into(),
+        },
+        EndingConditionView {
+            id: "bloodline".into(),
+            name: "Bloodline Awakening (5 Lóng Pillars)".into(),
+            tag: "dhy.结局条件.血脉觉醒".into(),
+            met: bloodline,
+            detail: "Complete all 5 Lóng Pillar trials together with Heart of the Lake for Final Battle.".into(),
+        },
+        EndingConditionView {
+            id: "flesh-lily".into(),
+            name: "Flesh Lily (Yu'er's Tale)".into(),
+            tag: "dhy.结局条件.血肉之花".into(),
+            met: flesh_lily,
+            detail: "Tracked story-outcome flag from Yu'er's Flesh Lily storyline.".into(),
+        },
+    ];
+
+    let milestone_defs: [(&str, &str, &str); 8] = [
+        ("lujiacun", "Village of Lu", "music.解锁条件.进入陆家村章节"),
+        ("pangzhen", "Pangzhen", "music.解锁条件.进入庞镇章节"),
+        (
+            "daying",
+            "Mandate Encampment",
+            "music.解锁条件.进入正道大营章节",
+        ),
+        ("meiguhu", "Meigu Lake", "mgh.章节logo已出现"),
+        (
+            "shandao",
+            "Mountain of Imprisonment",
+            "music.解锁条件.进入山道章节",
+        ),
+        ("ximeng", "Mirage Estate", "music.解锁条件.进入戏梦章节"),
+        (
+            "snowy",
+            "Snowy Crimson Forest",
+            "music.解锁条件.进入冰雪章节",
+        ),
+        ("duanhun", "Mount Soulrend", "music.解锁条件.进入断魂章节"),
+    ];
+
+    let milestones = milestone_defs
+        .into_iter()
+        .map(|(id, name, tag)| WorldMilestoneView {
+            id: id.into(),
+            name: name.into(),
+            tag: tag.into(),
+            reached: has_tag(tag),
+        })
+        .collect();
+
+    EndingStatusView {
+        achieved_ending,
+        achieved_ending_kind,
+        projected_ending,
+        projected_ending_kind,
+        settled,
+        conditions,
+        milestones,
+    }
 }
 
 pub fn get_completion_world(session: &SaveSession, cat: &Catalog) -> Result<CompletionWorldView> {

@@ -118,6 +118,31 @@ export interface OverviewCounts {
   globalTags: number;
 }
 
+export interface EndingConditionView {
+  id: string;
+  name: string;
+  tag: string;
+  met: boolean;
+  detail: string;
+}
+
+export interface WorldMilestoneView {
+  id: string;
+  name: string;
+  tag: string;
+  reached: boolean;
+}
+
+export interface EndingStatusView {
+  achievedEnding: string | null;
+  achievedEndingKind: 'true' | 'alternate' | 'default' | null;
+  projectedEnding: string;
+  projectedEndingKind: 'true' | 'alternate' | 'default';
+  settled: boolean;
+  conditions: EndingConditionView[];
+  milestones: WorldMilestoneView[];
+}
+
 export interface OverviewView {
   slotName: string;
   dateTime: string;
@@ -145,6 +170,7 @@ export interface OverviewView {
   topMedicine: string;
   bottomMedicine: string;
   counts: OverviewCounts;
+  ending: EndingStatusView;
 }
 
 export interface CompletionEntryView {

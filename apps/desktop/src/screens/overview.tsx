@@ -236,7 +236,33 @@ export function OverviewScreen() {
                   NG+{overview.cycleCount}
                 </Badge>
                 <Badge variant="secondary">{difficultyLabel(overview.difficulty)}</Badge>
-                {overview.finishedGame && <Badge variant="ok">Story Cleared</Badge>}
+                {overview.ending.achievedEnding ? (
+                  <Badge
+                    variant={
+                      overview.ending.achievedEndingKind === 'true'
+                        ? 'ok'
+                        : overview.ending.achievedEndingKind === 'alternate'
+                          ? 'warn'
+                          : 'secondary'
+                    }
+                  >
+                    Ending · {overview.ending.achievedEnding}
+                    {overview.ending.achievedEndingKind === 'true' ? ' (True)' : ''}
+                  </Badge>
+                ) : (
+                  <Badge
+                    variant={
+                      overview.ending.projectedEndingKind === 'true'
+                        ? 'ok'
+                        : overview.ending.projectedEndingKind === 'alternate'
+                          ? 'warn'
+                          : 'secondary'
+                    }
+                  >
+                    Route · {overview.ending.projectedEnding}
+                  </Badge>
+                )}
+                {overview.finishedGame && !overview.ending.achievedEnding && <Badge variant="ok">Story Cleared</Badge>}
                 {story?.activeQuest && !overview.finishedGame && (
                   <Badge variant="warn">Story · {story.activeQuest.title}</Badge>
                 )}

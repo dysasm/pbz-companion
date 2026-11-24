@@ -1,4 +1,16 @@
-import { CheckCircle2, Clock3, Flag, Lock, MapPin, ScrollText, Search, ShieldAlert, Wrench } from 'lucide-react';
+import {
+  CheckCircle2,
+  Circle,
+  Clock3,
+  Crown,
+  Flag,
+  Lock,
+  MapPin,
+  ScrollText,
+  Search,
+  ShieldAlert,
+  Wrench,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { EmptyPanel, PageHeader, Panel } from '@/components/page';
 import { getQuestCategoryStyle, QuestCategoryBadge } from '@/components/quest-category-badge';
@@ -24,6 +36,7 @@ const MISS_LABEL: Record<MissableItemView['status'], string> = {
 };
 
 export function ChronicleScreen() {
+  const overview = useApp((s) => s.overview);
   const quests = useApp((s) => s.quests);
   const missables = useApp((s) => s.missables);
   const pending = useApp((s) => s.pending);
@@ -195,10 +208,96 @@ export function ChronicleScreen() {
           />
         </div>
 
-        {/* Two-column layout: Verified PoNR & Missables Timeline (Left) | Complete 4-Category Quest Log (Right) */}
+        {/* Two-column layout: Ending Route + Verified PoNR & Missables (Left) | Complete 4-Category Quest Log (Right) */}
         <div className="grid gap-6 xl:grid-cols-[1.08fr_0.92fr]">
-          {/* Left Column: Chronological Points of No Return & Missables */}
+          {/* Left Column: Ending Route + Chronological Points of No Return & Missables */}
           <div className="space-y-4">
+            {overview && (
+              <Panel
+                title={
+                  <span className="flex items-center gap-2">
+                    <Crown className="size-4 text-brand" />
+                    <span>Ending Route & World Milestones</span>
+                  </span>
+                }
+                description="Read directly from your save's EventPipeline.GlobalTags."
+                actions={
+                  overview.ending.achievedEnding ? (
+                    <Badge
+                      variant={
+                        overview.ending.achievedEndingKind === 'true'
+                          ? 'ok'
+                          : overview.ending.achievedEndingKind === 'alternate'
+                            ? 'warn'
+                            : 'secondary'
+                      }
+                    >
+                      Ending Reached · {overview.ending.achievedEnding}
+                      {overview.ending.achievedEndingKind === 'true' ? ' (True)' : ''}
+                    </Badge>
+                  ) : (
+                    <Badge
+                      variant={
+                        overview.ending.projectedEndingKind === 'true'
+                          ? 'ok'
+                          : overview.ending.projectedEndingKind === 'alternate'
+                            ? 'warn'
+                            : 'secondary'
+                      }
+                    >
+                      Projected · {overview.ending.projectedEnding}
+                    </Badge>
+                  )
+                }
+                contentClassName="space-y-4"
+              >
+                <div className="space-y-2">
+                  {overview.ending.conditions.map((cond) => (
+                    <div
+                      key={cond.id}
+                      className="flex items-start gap-2.5 rounded-lg border border-border/75 bg-secondary/55 px-3 py-2 text-xs"
+                    >
+                      {cond.met ? (
+                        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-jade" />
+                      ) : (
+                        <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground/60" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className={cn('font-medium', cond.met ? 'text-foreground' : 'text-muted-foreground')}>
+                            {cond.name}
+                          </span>
+                          <Badge variant={cond.met ? 'ok' : 'secondary'}>{cond.met ? 'Met' : 'Not yet'}</Badge>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">{cond.detail}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="space-y-2 border-t border-border/70 pt-3">
+                  <div className="flex items-center justify-between text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                    <span>World Milestones Reached</span>
+                    <span className="numeric text-brand">
+                      {overview.ending.milestones.filter((m) => m.reached).length}/{overview.ending.milestones.length}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {overview.ending.milestones.map((m) => (
+                      <Badge
+                        key={m.id}
+                        variant={m.reached ? 'ok' : 'outline'}
+                        className={cn(!m.reached && 'opacity-55')}
+                      >
+                        {m.reached ? '✓ ' : ''}
+                        {m.name}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              </Panel>
+            )}
+
             <Panel
               title="Points of No Return & Missables"
               description="Each gate triggers from a specific in-game action or boss flag—not a fixed chapter boundary. Expand any item for steps, rewards, and eligible save fixes."
