@@ -44,7 +44,7 @@ import {
   formatPlayTime,
 } from '@/lib/format';
 import { useApp } from '@/lib/store';
-import { getCurrentStoryProgress, getNextUpcomingPonr } from '@/lib/story';
+import { getNextUpcomingPonr, getStoryQuestProgress } from '@/lib/story';
 import type { QuestItemView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -78,7 +78,7 @@ export function OverviewScreen() {
     setDaysDraft(String(overview.remainingDays));
   }, [overview]);
 
-  const story = useMemo(() => getCurrentStoryProgress(quests), [quests]);
+  const story = useMemo(() => getStoryQuestProgress(quests), [quests]);
   const nextPonr = useMemo(() => getNextUpcomingPonr(missables), [missables]);
 
   const urgentMissables = useMemo(() => {
@@ -237,10 +237,8 @@ export function OverviewScreen() {
                 </Badge>
                 <Badge variant="secondary">{difficultyLabel(overview.difficulty)}</Badge>
                 {overview.finishedGame && <Badge variant="ok">Story Cleared</Badge>}
-                {story && !overview.finishedGame && (
-                  <Badge variant="warn">
-                    {story.act.actLabel} · {story.quest?.title ?? story.chapter.questId}
-                  </Badge>
+                {story?.activeQuest && !overview.finishedGame && (
+                  <Badge variant="warn">Story · {story.activeQuest.title}</Badge>
                 )}
               </div>
 
@@ -326,7 +324,7 @@ export function OverviewScreen() {
                   ? 'Review affected quests in the Story Chronicle—eligible items can be fixed directly in your save.'
                   : nextPonr
                     ? nextPonr.note || `Check open missables in ${nextPonr.region} before crossing this gate.`
-                    : 'Every tracked missable quest and reward across all three chapters is complete or safely handled.'}
+                    : 'Every tracked missable quest and reward is complete or safely handled.'}
               </div>
               {urgentMissables.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-0.5">
@@ -361,7 +359,7 @@ export function OverviewScreen() {
             value={`${overview.counts.questsDone} / ${overview.counts.questsTotal}`}
             detail={
               story
-                ? `${story.chaptersDone}/${story.chaptersTotal} main chapters · ${overview.counts.questsInProgress} active`
+                ? `${story.storyDone}/${story.storyTotal} story quests · ${overview.counts.questsInProgress} active`
                 : `${overview.counts.questsInProgress} in progress`
             }
             accent
