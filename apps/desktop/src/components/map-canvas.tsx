@@ -467,7 +467,7 @@ export function MapCanvas() {
               const invScale = 1 / Math.max(0.8, Math.min(3.5, zoom));
               const theme = getCategoryColor(entry.cat);
 
-              // 1. Discovered Bells — Larger unboxed Crane Bell shrine landmark (no round container)
+              // 1. Discovered Bells — Larger unboxed Crane Bell shrine landmark (zero position drift on hover)
               if (done && isBell) {
                 return (
                   <button
@@ -485,8 +485,8 @@ export function MapCanvas() {
                       transform: `translate(-50%, -50%) scale(${invScale})`,
                     }}
                     className={cn(
-                      'group absolute z-10 flex size-9 cursor-pointer items-center justify-center rounded-full outline-none transition-transform hover:z-30 hover:scale-120 focus-visible:ring-2 focus-visible:ring-brand',
-                      active && 'z-30 scale-125',
+                      'group absolute z-10 flex size-9 cursor-pointer items-center justify-center rounded-full outline-none hover:z-30 focus-visible:ring-2 focus-visible:ring-brand',
+                      active && 'z-30',
                     )}
                   >
                     {iconSrc && (
@@ -495,9 +495,9 @@ export function MapCanvas() {
                         alt=""
                         draggable={false}
                         className={cn(
-                          'size-8.5 object-contain transition-[filter]',
+                          'size-8.5 origin-center object-contain transition-[transform,filter] duration-150 group-hover:scale-115',
                           active
-                            ? 'drop-shadow-[0_0_8px_rgba(217,185,106,0.95)] drop-shadow-[0_2px_4px_rgba(0,0,0,1)]'
+                            ? 'scale-115 drop-shadow-[0_0_8px_rgba(217,185,106,0.95)] drop-shadow-[0_2px_4px_rgba(0,0,0,1)]'
                             : 'drop-shadow-[0_0_2px_rgba(0,0,0,1)] drop-shadow-[0_3px_6px_rgba(0,0,0,0.95)]',
                         )}
                       />
@@ -514,12 +514,9 @@ export function MapCanvas() {
                 );
               }
 
-              // 2. Missing Collectibles — Category-colored round medallion with matching pulse ring
+              // 2. Missing Collectibles — Category-colored round medallion (inner scales symmetrically, outer stays locked)
               if (!done) {
-                const pinStyle = {
-                  left: `${entry.u * 100}%`,
-                  top: `${entry.v * 100}%`,
-                  transform: `translate(-50%, -50%) scale(${invScale})`,
+                const medallionStyle = {
                   borderColor: active ? 'var(--brand)' : theme.accent,
                   backgroundColor: theme.fill,
                   '--pin-color': theme.accent,
@@ -535,23 +532,35 @@ export function MapCanvas() {
                       setSelectedEntryKey(entry.key);
                       setRightOpen(true);
                     }}
-                    style={pinStyle}
+                    style={{
+                      left: `${entry.u * 100}%`,
+                      top: `${entry.v * 100}%`,
+                      transform: `translate(-50%, -50%) scale(${invScale})`,
+                    }}
                     className={cn(
-                      'pbz-pin-missing group absolute z-20 flex size-8 cursor-pointer items-center justify-center rounded-full border-2 shadow-[0_3px_12px_rgba(0,0,0,0.95)] outline-none transition-transform hover:z-30 hover:scale-115 focus-visible:ring-2 focus-visible:ring-brand',
-                      !entry.insideMap && 'border-dashed',
-                      active && 'z-30 scale-120 ring-2 ring-brand ring-offset-2 ring-offset-[#0a0c0e]',
+                      'group absolute z-20 flex size-8 cursor-pointer items-center justify-center rounded-full outline-none hover:z-30 focus-visible:ring-2 focus-visible:ring-brand',
+                      active && 'z-30',
                     )}
                   >
-                    {iconSrc ? (
-                      <img
-                        src={iconSrc}
-                        alt=""
-                        draggable={false}
-                        className="size-4.5 object-contain brightness-110 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
-                      />
-                    ) : (
-                      <span className="size-2 rounded-full" style={{ backgroundColor: theme.accent }} />
-                    )}
+                    <span
+                      style={medallionStyle}
+                      className={cn(
+                        'pbz-pin-missing relative flex size-full origin-center items-center justify-center rounded-full border-2 shadow-[0_3px_12px_rgba(0,0,0,0.95)] transition-transform duration-150 group-hover:scale-112',
+                        !entry.insideMap && 'border-dashed',
+                        active && 'scale-115 ring-2 ring-brand ring-offset-2 ring-offset-[#0a0c0e]',
+                      )}
+                    >
+                      {iconSrc ? (
+                        <img
+                          src={iconSrc}
+                          alt=""
+                          draggable={false}
+                          className="size-4.5 object-contain brightness-110 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
+                        />
+                      ) : (
+                        <span className="size-2 rounded-full" style={{ backgroundColor: theme.accent }} />
+                      )}
+                    </span>
                     <span
                       style={{ borderColor: `${theme.accent}99`, color: theme.label }}
                       className={cn(
@@ -565,7 +574,7 @@ export function MapCanvas() {
                 );
               }
 
-              // 3. Collected Collectibles — Smaller category-colored round medallion (clearly visible, calm)
+              // 3. Collected Collectibles — Smaller category-colored round medallion (inner scales symmetrically, outer stays locked)
               return (
                 <button
                   key={entry.key}
@@ -580,17 +589,26 @@ export function MapCanvas() {
                     left: `${entry.u * 100}%`,
                     top: `${entry.v * 100}%`,
                     transform: `translate(-50%, -50%) scale(${invScale})`,
-                    borderColor: active ? 'var(--brand)' : `${theme.accent}99`,
-                    backgroundColor: `${theme.fill}e6`,
                   }}
                   className={cn(
-                    'group absolute z-0 flex size-6 cursor-pointer items-center justify-center rounded-full border opacity-85 shadow-[0_2px_6px_rgba(0,0,0,0.85)] outline-none transition-all hover:z-20 hover:scale-120 hover:opacity-100 focus-visible:ring-2 focus-visible:ring-brand',
-                    active && 'z-30 scale-120 opacity-100 ring-2 ring-brand ring-offset-2 ring-offset-[#0a0c0e]',
+                    'group absolute z-0 flex size-6 cursor-pointer items-center justify-center rounded-full outline-none hover:z-20 focus-visible:ring-2 focus-visible:ring-brand',
+                    active && 'z-30',
                   )}
                 >
-                  {iconSrc && (
-                    <img src={iconSrc} alt="" draggable={false} className="size-3.5 object-contain opacity-95" />
-                  )}
+                  <span
+                    style={{
+                      borderColor: active ? 'var(--brand)' : `${theme.accent}99`,
+                      backgroundColor: `${theme.fill}e6`,
+                    }}
+                    className={cn(
+                      'flex size-full origin-center items-center justify-center rounded-full border opacity-85 shadow-[0_2px_6px_rgba(0,0,0,0.85)] transition-[transform,opacity] duration-150 group-hover:scale-115 group-hover:opacity-100',
+                      active && 'scale-115 opacity-100 ring-2 ring-brand ring-offset-2 ring-offset-[#0a0c0e]',
+                    )}
+                  >
+                    {iconSrc && (
+                      <img src={iconSrc} alt="" draggable={false} className="size-3.5 object-contain opacity-95" />
+                    )}
+                  </span>
                   <span
                     style={{ borderColor: `${theme.accent}88`, color: theme.label }}
                     className={cn(
