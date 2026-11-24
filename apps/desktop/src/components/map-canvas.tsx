@@ -480,7 +480,7 @@ export function MapCanvas() {
                       transform: `translate(-50%, -50%) scale(${invScale})`,
                     }}
                     className={cn(
-                      'group absolute z-10 flex size-10.5 cursor-pointer items-center justify-center rounded-full outline-none hover:z-30 focus-visible:ring-2 focus-visible:ring-brand',
+                      'group absolute z-10 flex size-12 cursor-pointer items-center justify-center rounded-full bg-[radial-gradient(circle,rgba(10,12,16,0.8)_0%,rgba(10,12,16,0.42)_48%,transparent_72%)] outline-none hover:z-30 focus-visible:ring-2 focus-visible:ring-brand',
                       active && 'z-30',
                     )}
                   >
