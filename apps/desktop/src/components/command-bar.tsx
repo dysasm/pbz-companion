@@ -92,7 +92,7 @@ export function CommandBar() {
         <button
           type="button"
           onClick={() => setWorkspaceMode('dashboard')}
-          className="flex cursor-pointer items-center gap-2.5 rounded-lg pr-1 transition-opacity hover:opacity-90"
+          className="flex cursor-pointer items-center gap-2.5 rounded-lg pr-1 outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring"
         >
           <img src="/icon.png" alt="" className="size-7 rounded-md ring-1 ring-brand-dim/60" />
           <div className="hidden text-left xl:block">
@@ -110,7 +110,8 @@ export function CommandBar() {
               <PopoverTrigger asChild>
                 <button
                   type="button"
-                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-secondary/80 px-2.5 text-xs font-medium text-foreground transition-colors hover:border-brand-dim"
+                  aria-label="Jump to region"
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-secondary/80 px-2.5 text-xs font-medium text-foreground outline-none transition-colors hover:border-brand-dim focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <MapPin className="size-3.5 text-brand" />
                   <span className="max-w-[145px] truncate">{activeRegion?.name ?? 'Regions'}</span>
@@ -136,8 +137,8 @@ export function CommandBar() {
                           setRegionOpen(false);
                         }}
                         className={cn(
-                          'flex w-full cursor-pointer flex-col gap-1 rounded-lg px-2.5 py-2 text-left transition-colors',
-                          active ? 'bg-[#221d12] ring-1 ring-brand-dim/60' : 'hover:bg-secondary',
+                          'flex w-full cursor-pointer flex-col gap-1 rounded-lg px-2.5 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+                          active ? 'bg-brand-soft ring-1 ring-brand-dim/60' : 'hover:bg-secondary',
                         )}
                       >
                         <div className="flex items-center justify-between text-xs">
@@ -170,11 +171,12 @@ export function CommandBar() {
               <button
                 type="button"
                 disabled={disabled}
+                aria-current={active ? 'page' : undefined}
                 onClick={() => setWorkspaceMode(m.id)}
                 className={cn(
-                  'inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-all disabled:opacity-40 [&_svg]:size-3.5',
+                  'inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium outline-none transition-all focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 [&_svg]:size-3.5',
                   active
-                    ? 'bg-[#241f14] text-brand shadow-xs ring-1 ring-brand-dim/55'
+                    ? 'bg-brand-soft text-brand shadow-xs ring-1 ring-brand-dim/55'
                     : 'text-muted-foreground hover:text-foreground',
                 )}
               >
@@ -197,8 +199,9 @@ export function CommandBar() {
           <button
             type="button"
             disabled={!save}
+            aria-label="Open quick search"
             onClick={() => setSearchOpen(true)}
-            className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-border bg-secondary/70 px-2.5 text-xs text-muted-foreground transition-colors hover:border-brand-dim hover:text-foreground disabled:opacity-40"
+            className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-border bg-secondary/70 px-2.5 text-xs text-muted-foreground outline-none transition-colors hover:border-brand-dim hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
           >
             <Search className="size-3.5" />
             <span className="hidden lg:inline">Search…</span>
@@ -211,7 +214,8 @@ export function CommandBar() {
           <PopoverTrigger asChild>
             <button
               type="button"
-              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-secondary/80 px-2.5 text-xs transition-colors hover:border-brand-dim"
+              aria-label="Manage save file and slot"
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-secondary/80 px-2.5 text-xs outline-none transition-colors hover:border-brand-dim focus-visible:ring-2 focus-visible:ring-ring"
             >
               <HardDrive className={cn('size-3.5', save ? 'text-jade' : 'text-muted-foreground')} />
               <span className="max-w-[115px] truncate font-medium">{save ? save.activeSlot : 'Open save'}</span>
@@ -227,7 +231,13 @@ export function CommandBar() {
                   Open .sav
                 </Button>
                 <HintTooltip label="Rescan Steam & AppData folders" side="bottom">
-                  <Button size="icon-sm" variant="ghost" disabled={scanning} onClick={() => void refreshScan()}>
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label="Rescan save folders"
+                    disabled={scanning}
+                    onClick={() => void refreshScan()}
+                  >
                     {scanning ? <Spinner className="size-3" /> : <RefreshCw className="size-3" />}
                   </Button>
                 </HintTooltip>
@@ -285,9 +295,9 @@ export function CommandBar() {
                         if (!isCurrent) void openSave(entry.path);
                       }}
                       className={cn(
-                        'flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors',
+                        'flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-left text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
                         isCurrent
-                          ? 'border-brand-dim bg-[#201c12]'
+                          ? 'border-brand-dim bg-brand-soft'
                           : 'border-transparent bg-secondary/70 hover:border-border hover:bg-secondary',
                       )}
                     >
@@ -337,7 +347,14 @@ export function CommandBar() {
         {save?.dirty && (
           <>
             <HintTooltip label="Discard unsaved edits" side="bottom">
-              <Button size="icon-sm" variant="ghost" disabled={busy} onClick={() => void discardChanges()}>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Discard unsaved edits"
+                className="text-muted-foreground hover:text-destructive"
+                disabled={busy}
+                onClick={() => void discardChanges()}
+              >
                 <RotateCcw className="size-3.5" />
               </Button>
             </HintTooltip>
@@ -353,7 +370,7 @@ export function CommandBar() {
         <Separator orientation="vertical" className="mx-0.5 h-5" />
 
         <HintTooltip label="App settings" side="bottom">
-          <Button size="icon-sm" variant="ghost" onClick={() => setEditorTab('settings')}>
+          <Button size="icon-sm" variant="ghost" aria-label="App settings" onClick={() => setEditorTab('settings')}>
             <Settings className="size-3.5" />
           </Button>
         </HintTooltip>
@@ -361,7 +378,12 @@ export function CommandBar() {
           label={resolved === 'dark' ? 'Switch to warm parchment theme' : 'Switch to obsidian ink theme'}
           side="bottom"
         >
-          <Button size="icon-sm" variant="ghost" onClick={() => setPreference(resolved === 'dark' ? 'light' : 'dark')}>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={resolved === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            onClick={() => setPreference(resolved === 'dark' ? 'light' : 'dark')}
+          >
             {resolved === 'dark' ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
           </Button>
         </HintTooltip>

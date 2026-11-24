@@ -20,7 +20,7 @@ export function ToggleGroupItem({ className, ...props }: React.ComponentProps<ty
     <ToggleGroupPrimitive.Item
       data-slot="toggle-group-item"
       className={cn(
-        'inline-flex cursor-pointer items-center justify-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-all outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=on]:bg-[#241f14] data-[state=on]:text-brand data-[state=on]:shadow-xs data-[state=on]:ring-1 data-[state=on]:ring-brand-dim/55 [&_svg]:size-3',
+        'inline-flex cursor-pointer items-center justify-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-all outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=on]:bg-brand-soft data-[state=on]:text-brand data-[state=on]:shadow-xs data-[state=on]:ring-1 data-[state=on]:ring-brand-dim/55 [&_svg]:size-3',
         className,
       )}
       {...props}

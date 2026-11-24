@@ -82,11 +82,12 @@ export function QuestsPanel() {
           <button
             key={id}
             type="button"
+            aria-pressed={filter === id}
             onClick={() => setFilter(id)}
             className={cn(
-              'cursor-pointer rounded-full border px-2.5 py-1 text-[11px] transition-colors',
+              'cursor-pointer rounded-full border px-2.5 py-1 text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
               filter === id
-                ? 'border-brand-dim bg-[#1f1b12] text-brand'
+                ? 'border-brand-dim bg-brand-soft text-brand'
                 : 'border-border bg-secondary text-muted-foreground hover:text-foreground',
             )}
           >
@@ -112,13 +113,14 @@ export function QuestsPanel() {
             <button
               key={id}
               type="button"
+              aria-pressed={active}
               onClick={() => setCatFilter(id)}
               className={cn(
-                'inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-medium transition-colors',
+                'inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
                 active
                   ? style
                     ? style.badgeClass
-                    : 'border-brand-dim bg-[#1f1b12] text-brand'
+                    : 'border-brand-dim bg-brand-soft text-brand'
                   : 'border-border/80 bg-secondary/70 text-muted-foreground hover:text-foreground',
               )}
             >
@@ -141,10 +143,11 @@ export function QuestsPanel() {
           <button
             key={id}
             type="button"
+            aria-pressed={sort === id}
             onClick={() => setSort(id)}
             className={cn(
-              'cursor-pointer rounded px-1.5 py-0.5 transition-colors',
-              sort === id ? 'bg-[#1f1b12] text-brand' : 'hover:text-foreground',
+              'cursor-pointer rounded px-1.5 py-0.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+              sort === id ? 'bg-brand-soft text-brand' : 'hover:text-foreground',
             )}
           >
             {label}
@@ -178,6 +181,7 @@ export function QuestsPanel() {
                   >
                     <button
                       type="button"
+                      aria-expanded={open}
                       onClick={() =>
                         setOpenIds((prev) => {
                           const next = new Set(prev);
@@ -186,7 +190,7 @@ export function QuestsPanel() {
                           return next;
                         })
                       }
-                      className="flex w-full cursor-pointer items-start gap-2 px-2.5 py-2 text-left text-xs hover:text-white"
+                      className="flex w-full cursor-pointer items-start gap-2 rounded-md px-2.5 py-2 text-left text-xs outline-none hover:bg-accent/40 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <span
                         className={cn(
@@ -194,7 +198,7 @@ export function QuestsPanel() {
                           q.status === 'done' && 'bg-jade',
                           q.status === 'progress' && 'bg-ochre',
                           q.status === 'failed' && 'bg-cinnabar',
-                          q.status === 'todo' && 'bg-[#6d7684]',
+                          q.status === 'todo' && 'bg-muted-foreground/60',
                         )}
                       />
                       <div className="min-w-0 flex-1">
@@ -206,7 +210,7 @@ export function QuestsPanel() {
                           {q.tracked && <span className="text-brand">· tracked</span>}
                         </div>
                         {q.status === 'progress' && q.currentStep && !open && (
-                          <div className="mt-0.5 text-[10.5px] leading-snug text-[#b9a77c]">{q.currentStep}</div>
+                          <div className="mt-0.5 text-[10.5px] leading-snug text-lore">{q.currentStep}</div>
                         )}
                       </div>
                       <span
@@ -295,7 +299,7 @@ export function QuestsPanel() {
                                 key={mid}
                                 type="button"
                                 onClick={() => openMissable(mid)}
-                                className="cursor-pointer rounded border border-brand-dim/50 bg-[#18140d] px-2 py-0.5 text-[10px] text-brand hover:border-brand"
+                                className="cursor-pointer rounded border border-brand-dim/50 bg-brand-soft px-2 py-0.5 text-[10px] text-brand outline-none hover:border-brand focus-visible:ring-2 focus-visible:ring-ring"
                               >
                                 Missable: {mid} →
                               </button>

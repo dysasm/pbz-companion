@@ -179,11 +179,12 @@ export function ChronicleScreen() {
         <div className="grid gap-3 md:grid-cols-4">
           <button
             type="button"
+            aria-pressed={selectedAct === 'all'}
             onClick={() => setSelectedAct('all')}
             className={cn(
-              'flex cursor-pointer flex-col justify-between rounded-xl border p-3.5 text-left transition-all',
+              'flex cursor-pointer flex-col justify-between rounded-xl border p-3.5 text-left outline-none transition-all focus-visible:ring-2 focus-visible:ring-ring',
               selectedAct === 'all'
-                ? 'border-brand-dim bg-[#1f1b12]'
+                ? 'border-brand-dim bg-brand-soft'
                 : 'border-border bg-card/80 hover:border-brand-dim/60',
             )}
           >
@@ -203,10 +204,11 @@ export function ChronicleScreen() {
               <button
                 key={act.id}
                 type="button"
+                aria-pressed={selected}
                 onClick={() => setSelectedAct(act.id)}
                 className={cn(
-                  'flex cursor-pointer flex-col justify-between rounded-xl border p-3.5 text-left transition-all',
-                  selected ? 'border-brand-dim bg-[#1f1b12]' : 'border-border bg-card/80 hover:border-brand-dim/60',
+                  'flex cursor-pointer flex-col justify-between rounded-xl border p-3.5 text-left outline-none transition-all focus-visible:ring-2 focus-visible:ring-ring',
+                  selected ? 'border-brand-dim bg-brand-soft' : 'border-border bg-card/80 hover:border-brand-dim/60',
                 )}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -241,7 +243,7 @@ export function ChronicleScreen() {
                 key={act.id}
                 title={
                   <span className="flex items-center gap-2">
-                    <span className="rounded border border-brand-dim/60 bg-[#1c1810] px-1.5 py-0.5 text-[10px] tracking-wider text-brand uppercase">
+                    <span className="rounded border border-brand-dim/60 bg-brand-soft px-1.5 py-0.5 text-[10px] tracking-wider text-brand uppercase">
                       {act.actLabel}
                     </span>
                     <span>{act.title}</span>
@@ -261,9 +263,9 @@ export function ChronicleScreen() {
                         <span
                           className={cn(
                             'absolute top-1.5 left-0 flex size-3.5 items-center justify-center rounded-full border-2 bg-card',
-                            st === 'done' && 'border-jade bg-[#17281e]',
-                            isCurrent && 'border-brand bg-[#2d2310] shadow-[0_0_0_4px_rgba(217,185,106,0.2)]',
-                            st !== 'done' && !isCurrent && 'border-[#4b515b]',
+                            st === 'done' && 'border-jade bg-ok-soft',
+                            isCurrent && 'border-brand bg-brand-soft shadow-[0_0_0_4px_rgba(217,185,106,0.2)]',
+                            st !== 'done' && !isCurrent && 'border-muted-foreground/50',
                           )}
                         >
                           {st === 'done' && <span className="size-1.5 rounded-full bg-jade" />}
@@ -273,11 +275,12 @@ export function ChronicleScreen() {
                         <div
                           className={cn(
                             'rounded-xl border transition-colors',
-                            isCurrent ? 'border-brand-dim bg-[#1d1911]' : 'border-border bg-secondary/75',
+                            isCurrent ? 'border-brand-dim bg-brand-soft' : 'border-border bg-secondary/75',
                           )}
                         >
                           <button
                             type="button"
+                            aria-expanded={chOpen}
                             onClick={() =>
                               setOpenChapters((prev) => {
                                 const next = new Set(prev);
@@ -286,7 +289,7 @@ export function ChronicleScreen() {
                                 return next;
                               })
                             }
-                            className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left"
+                            className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-4 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-2">
@@ -412,6 +415,7 @@ export function ChronicleScreen() {
                                       >
                                         <button
                                           type="button"
+                                          aria-expanded={open}
                                           onClick={() =>
                                             setOpenMissables((prev) => {
                                               const next = new Set(prev);
@@ -420,7 +424,7 @@ export function ChronicleScreen() {
                                               return next;
                                             })
                                           }
-                                          className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-xs hover:text-white"
+                                          className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                                         >
                                           <span
                                             className={cn(
@@ -429,7 +433,7 @@ export function ChronicleScreen() {
                                               m.status === 'missed' && 'bg-cinnabar',
                                               m.status === 'late' && 'border-[1.5px] border-cinnabar',
                                               (m.status === 'open' || m.status === 'ready') && 'bg-ochre',
-                                              m.status === 'todo' && 'bg-[#6d7684]',
+                                              m.status === 'todo' && 'bg-muted-foreground/60',
                                             )}
                                           />
                                           <span
@@ -475,7 +479,7 @@ export function ChronicleScreen() {
                                               </div>
                                             )}
                                             {m.canFix && m.fixText && (
-                                              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand-dim/60 bg-[#201c12] p-2.5">
+                                              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand-dim/60 bg-brand-soft p-2.5">
                                                 <span className="text-[11px] text-brand">{m.fixText}</span>
                                                 <Button
                                                   size="xs"
@@ -528,13 +532,14 @@ export function ChronicleScreen() {
                     <button
                       key={id}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => setQuestCat(id)}
                       className={cn(
-                        'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors',
+                        'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
                         active
                           ? style
                             ? style.badgeClass
-                            : 'border-brand-dim bg-[#221d12] text-brand'
+                            : 'border-brand-dim bg-brand-soft text-brand'
                           : 'border-border bg-secondary/70 text-muted-foreground hover:text-foreground',
                       )}
                     >
@@ -580,6 +585,7 @@ export function ChronicleScreen() {
                       <div key={q.id} className="rounded-lg border border-border/80 bg-secondary/75">
                         <button
                           type="button"
+                          aria-expanded={open}
                           onClick={() =>
                             setOpenQuests((prev) => {
                               const next = new Set(prev);
@@ -588,7 +594,7 @@ export function ChronicleScreen() {
                               return next;
                             })
                           }
-                          className="flex w-full cursor-pointer items-start justify-between gap-3 px-3.5 py-2.5 text-left text-xs hover:bg-accent/40"
+                          className="flex w-full cursor-pointer items-start justify-between gap-3 rounded-lg px-3.5 py-2.5 text-left text-xs outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">

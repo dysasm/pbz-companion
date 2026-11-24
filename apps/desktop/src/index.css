@@ -11,7 +11,9 @@
   --font-mono: "Geist Mono Variable", ui-monospace, monospace;
   --color-brand: var(--brand);
   --color-brand-dim: var(--brand-dim);
+  --color-brand-soft: var(--brand-soft);
   --color-brand-foreground: var(--brand-foreground);
+  --color-lore: var(--lore);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -43,18 +45,29 @@
   --color-bad: var(--bad);
   --color-bad-soft: var(--bad-soft);
   --color-bad-strong: var(--bad-strong);
+  --color-cat-mystery-bg: var(--cat-mystery-bg);
+  --color-cat-mystery-border: var(--cat-mystery-border);
+  --color-cat-mystery-fg: var(--cat-mystery-fg);
+  --color-cat-tale-bg: var(--cat-tale-bg);
+  --color-cat-tale-border: var(--cat-tale-border);
+  --color-cat-tale-fg: var(--cat-tale-fg);
+  --color-cat-collect-bg: var(--cat-collect-bg);
+  --color-cat-collect-border: var(--cat-collect-border);
+  --color-cat-collect-fg: var(--cat-collect-fg);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
 }
 
-/* Signature PBZ Companion dark wuxia palette (default) */
+/* Signature PBZ Companion dark obsidian-ink wuxia palette (default) */
 :root,
 .dark {
   --brand: #d9b96a;
   --brand-dim: #8a7440;
+  --brand-soft: #221d12;
   --brand-foreground: #17130a;
+  --lore: #d4c9a8;
   --background: #0d0f12;
   --foreground: #e8e4da;
   --card: #14171c;
@@ -66,7 +79,7 @@
   --secondary: #1a1e24;
   --secondary-foreground: #e8e4da;
   --muted: #1a1e24;
-  --muted-foreground: #8b8f98;
+  --muted-foreground: #969ba6;
   --accent: #1f242c;
   --accent-foreground: #f2efe6;
   --destructive: #c9563f;
@@ -89,46 +102,68 @@
   --bad: #c9563f;
   --bad-soft: #281614;
   --bad-strong: #eb8470;
+
+  --cat-mystery-bg: #1e172c;
+  --cat-mystery-border: #7c5fb5;
+  --cat-mystery-fg: #c7aef7;
+  --cat-tale-bg: #122227;
+  --cat-tale-border: #3d808c;
+  --cat-tale-fg: #84ceda;
+  --cat-collect-bg: #241c10;
+  --cat-collect-border: #9e7738;
+  --cat-collect-fg: #e6be78;
 }
 
-/* Optional warm parchment light mode */
+/* Warm parchment light mode with WCAG AA contrast */
 .light {
-  --brand: #9a7428;
-  --brand-dim: #b99952;
+  --brand: #8a641c;
+  --brand-dim: #b69249;
+  --brand-soft: #f0e6ce;
   --brand-foreground: #fcfaf5;
+  --lore: #584624;
   --background: #f4f1ea;
   --foreground: #1a1c20;
   --card: #fbf9f4;
   --card-foreground: #1a1c20;
   --popover: #ffffff;
   --popover-foreground: #1a1c20;
-  --primary: #9a7428;
+  --primary: #8a641c;
   --primary-foreground: #fcfaf5;
   --secondary: #ebe6db;
   --secondary-foreground: #1a1c20;
   --muted: #ebe6db;
-  --muted-foreground: #616670;
+  --muted-foreground: #595e68;
   --accent: #e5dfd2;
   --accent-foreground: #1a1c20;
-  --destructive: #b8422c;
-  --border: #dad4c7;
-  --input: #d2cbbd;
-  --ring: #9a7428;
+  --destructive: #b43e28;
+  --border: #d7d0c2;
+  --input: #cfc7b8;
+  --ring: #8a641c;
   --sidebar: #f7f4ed;
 
-  --jade: #3c7550;
-  --ochre: #9f7522;
-  --cinnabar: #b8422c;
+  --jade: #2f6944;
+  --ochre: #8c6518;
+  --cinnabar: #b43e28;
 
-  --ok: #3c7550;
+  --ok: #2f6944;
   --ok-soft: #e2f1e7;
-  --ok-strong: #2d5d3e;
-  --warn: #9f7522;
-  --warn-soft: #f6edd8;
-  --warn-strong: #7e5a14;
-  --bad: #b8422c;
+  --ok-strong: #235034;
+  --warn: #8c6518;
+  --warn-soft: #f5ebd4;
+  --warn-strong: #6d4c0e;
+  --bad: #b43e28;
   --bad-soft: #fae4df;
-  --bad-strong: #96301d;
+  --bad-strong: #8d2a18;
+
+  --cat-mystery-bg: #efe8fa;
+  --cat-mystery-border: #9a7ed1;
+  --cat-mystery-fg: #53338f;
+  --cat-tale-bg: #e2f1f4;
+  --cat-tale-border: #5a9da8;
+  --cat-tale-fg: #1c5b66;
+  --cat-collect-bg: #f6ebd5;
+  --cat-collect-border: #b88c3d;
+  --cat-collect-fg: #724f11;
 }
 
 @layer base {
@@ -155,7 +190,7 @@
 @layer components {
   .scroll-thin {
     scrollbar-width: thin;
-    scrollbar-color: #363c46 transparent;
+    scrollbar-color: color-mix(in srgb, var(--muted-foreground) 40%, transparent) transparent;
   }
   .scroll-thin::-webkit-scrollbar {
     width: 7px;
@@ -166,10 +201,10 @@
   }
   .scroll-thin::-webkit-scrollbar-thumb {
     border-radius: 9999px;
-    background: #333842;
+    background: color-mix(in srgb, var(--muted-foreground) 35%, transparent);
   }
   .scroll-thin::-webkit-scrollbar-thumb:hover {
-    background: #4a5160;
+    background: color-mix(in srgb, var(--muted-foreground) 55%, transparent);
   }
   .numeric {
     font-variant-numeric: tabular-nums;
@@ -202,7 +237,15 @@
   pointer-events: none;
 }
 
-/* Vertical PoNR timeline rail from original PBZ Companion */
+@media (prefers-reduced-motion: reduce) {
+  .pbz-pin-missing::after {
+    animation: none;
+    inset: -4px;
+    opacity: 0.7;
+  }
+}
+
+/* Vertical PoNR timeline rail */
 .pbz-timeline {
   position: relative;
   margin-left: 6px;

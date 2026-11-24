@@ -8,7 +8,7 @@ const alertVariants = cva(
     variants: {
       variant: {
         default: 'border-border bg-card/85 text-foreground [&>svg]:text-muted-foreground',
-        brand: 'border-brand-dim/70 bg-[#1d1911] text-foreground [&>svg]:text-brand',
+        brand: 'border-brand-dim/70 bg-brand-soft text-foreground [&>svg]:text-brand',
         warn: 'border-warn/40 bg-warn-soft/85 text-foreground [&>svg]:text-warn-strong',
         destructive: 'border-bad/45 bg-bad-soft/85 text-foreground [&>svg]:text-bad-strong',
         ok: 'border-ok/35 bg-ok-soft/85 text-foreground [&>svg]:text-ok-strong',

@@ -198,6 +198,11 @@ export function SearchPalette() {
           <Search className="size-4 text-brand" />
           <input
             ref={inputRef}
+            role="combobox"
+            aria-expanded={open}
+            aria-controls="pbz-search-listbox"
+            aria-activedescendant={results[activeIdx] ? `pbz-opt-${activeIdx}` : undefined}
+            aria-label="Search regions, collectibles, bells, quests, and missables"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -220,7 +225,7 @@ export function SearchPalette() {
           />
         </div>
 
-        <div ref={listRef} className="scroll-thin max-h-96 overflow-y-auto p-2">
+        <div ref={listRef} id="pbz-search-listbox" role="listbox" className="scroll-thin max-h-96 overflow-y-auto p-2">
           {results.length === 0 ? (
             <div className="py-10 text-center text-xs text-muted-foreground">
               {query
@@ -240,13 +245,16 @@ export function SearchPalette() {
                       return (
                         <button
                           key={item.id}
+                          id={`pbz-opt-${idx}`}
+                          role="option"
+                          aria-selected={active}
                           data-idx={idx}
                           type="button"
                           onMouseEnter={() => setActiveIdx(idx)}
                           onClick={item.onSelect}
                           className={cn(
-                            'flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left text-xs transition-colors',
-                            active ? 'bg-[#221d12] ring-1 ring-brand-dim/60' : 'hover:bg-secondary/80',
+                            'flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+                            active ? 'bg-brand-soft ring-1 ring-brand-dim/60' : 'hover:bg-secondary/80',
                           )}
                         >
                           <div className="flex min-w-0 items-center gap-2.5">

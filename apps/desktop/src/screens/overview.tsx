@@ -229,7 +229,7 @@ export function OverviewScreen() {
           <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
             <div className="min-w-0 space-y-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded border border-brand-dim/60 bg-[#211c11] px-2 py-0.5 text-[10px] font-semibold tracking-[0.14em] text-brand uppercase">
+                <span className="rounded border border-brand-dim/60 bg-brand-soft px-2 py-0.5 text-[10px] font-semibold tracking-[0.14em] text-brand uppercase">
                   Active Save Slot
                 </span>
                 <Badge variant="outline" className="font-mono text-[11px]">

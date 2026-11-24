@@ -82,13 +82,14 @@ export function CompletionPanel() {
             <button
               key={r.id}
               type="button"
+              aria-pressed={on}
               onClick={() => {
                 if (r.mapRegionId) setActiveMapRegion(r.mapRegionId);
               }}
               className={cn(
-                'cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] transition-colors',
+                'cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
                 on
-                  ? 'border-brand bg-secondary text-foreground'
+                  ? 'border-brand bg-brand-soft text-foreground'
                   : 'border-border bg-secondary/70 text-muted-foreground hover:border-brand-dim hover:text-foreground',
               )}
             >
@@ -144,8 +145,9 @@ export function CompletionPanel() {
             >
               <button
                 type="button"
+                aria-expanded={open}
                 onClick={() => toggleCat(cat.id)}
-                className="grid w-full cursor-pointer grid-cols-[24px_1fr_auto] grid-rows-[auto_3px] items-center gap-x-2.5 gap-y-1.5 px-2.5 py-2 text-left hover:bg-accent/40"
+                className="grid w-full cursor-pointer grid-cols-[24px_1fr_auto] grid-rows-[auto_3px] items-center gap-x-2.5 gap-y-1.5 rounded-lg px-2.5 py-2 text-left outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {icon ? (
                   <img

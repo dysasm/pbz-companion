@@ -167,6 +167,28 @@ export function MapCanvas() {
     centerOnUv(entry.u, entry.v, 2.3);
   }, [centerOnUv, drawerOffsetX, mapFocus, world]);
 
+  // Keyboard shortcuts while exploring the map (+/-/0/Esc)
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (event.key === 'Escape') {
+        setSelectedEntryKey(null);
+        setActiveQuestPin(null);
+      } else if (event.key === '+' || event.key === '=') {
+        setZoom((z) => Math.min(5.5, Number((z * 1.25).toFixed(3))));
+      } else if (event.key === '-') {
+        setZoom((z) => Math.max(0.65, Number((z / 1.25).toFixed(3))));
+      } else if (event.key === '0') {
+        setZoom(1.04);
+        setPan({ x: drawerOffsetX, y: 0 });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [drawerOffsetX, setActiveQuestPin, setSelectedEntryKey]);
+
   function frameMissing() {
     if (missingPoints.length === 0) {
       setZoom(1.04);
@@ -275,9 +297,9 @@ export function MapCanvas() {
           aria-label={tip}
           onClick={() => toggleCategoryHidden(cat.id)}
           className={cn(
-            'relative flex h-7.5 cursor-pointer items-center gap-1 rounded-md border px-1.5 text-[10.5px] transition-all',
+            'relative flex h-7.5 cursor-pointer items-center gap-1 rounded-md border px-1.5 text-[10.5px] outline-none transition-all focus-visible:ring-2 focus-visible:ring-ring',
             visible
-              ? 'border-brand-dim/70 bg-[#211c11] text-foreground shadow-2xs hover:border-brand'
+              ? 'border-brand-dim/70 bg-brand-soft text-foreground shadow-2xs hover:border-brand'
               : 'border-transparent bg-secondary/50 text-muted-foreground opacity-45 hover:opacity-80',
           )}
         >
@@ -340,6 +362,7 @@ export function MapCanvas() {
               <button
                 key={entry.key}
                 type="button"
+                aria-label={`${entry.name} — Discovered bell`}
                 onClick={(e) => {
                   e.stopPropagation();
                   setSelectedEntryKey(entry.key);
@@ -350,7 +373,7 @@ export function MapCanvas() {
                   transform: `translate(-50%, -50%) scale(${invScale})`,
                 }}
                 className={cn(
-                  'group absolute z-10 flex size-7 cursor-pointer items-center justify-center',
+                  'group absolute z-10 flex size-7 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-brand',
                   (selected || hovered) && 'z-30',
                 )}
               >
@@ -384,6 +407,7 @@ export function MapCanvas() {
               <button
                 key={entry.key}
                 type="button"
+                aria-label={`${entry.name} — Missing ${entry.cat}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   setSelectedEntryKey(entry.key);
@@ -394,7 +418,7 @@ export function MapCanvas() {
                   transform: `translate(-50%, -50%) scale(${invScale})`,
                 }}
                 className={cn(
-                  'pbz-pin-missing group absolute z-20 flex size-8 cursor-pointer items-center justify-center rounded-full border-2 border-cinnabar bg-[radial-gradient(circle_at_50%_40%,#2b2e35_0%,#121418_78%)] shadow-[0_3px_10px_rgba(0,0,0,0.9)]',
+                  'pbz-pin-missing group absolute z-20 flex size-8 cursor-pointer items-center justify-center rounded-full border-2 border-cinnabar bg-[radial-gradient(circle_at_50%_40%,#2b2e35_0%,#121418_78%)] shadow-[0_3px_10px_rgba(0,0,0,0.9)] outline-none focus-visible:ring-2 focus-visible:ring-brand',
                   !entry.insideMap && 'border-dashed',
                   (selected || hovered) && 'z-30 scale-115 ring-2 ring-brand ring-offset-2 ring-offset-[#0a0c0e]',
                 )}
@@ -605,9 +629,9 @@ export function MapCanvas() {
             aria-pressed={showCollectedOnMap}
             onClick={() => setShowCollectedOnMap(!showCollectedOnMap)}
             className={cn(
-              'inline-flex h-7.5 cursor-pointer items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors',
+              'inline-flex h-7.5 cursor-pointer items-center gap-1 rounded-md border px-2 text-[11px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
               showCollectedOnMap
-                ? 'border-brand-dim/70 bg-[#211c11] text-brand'
+                ? 'border-brand-dim/70 bg-brand-soft text-brand'
                 : 'border-border/70 bg-secondary/60 text-muted-foreground hover:text-foreground',
             )}
           >
@@ -689,7 +713,7 @@ function MapToolButton({
         aria-label={label}
         onClick={onClick}
         className={cn(
-          'flex size-9 cursor-pointer items-center justify-center rounded-lg border bg-card/92 shadow-lg backdrop-blur-md transition-colors',
+          'flex size-9 cursor-pointer items-center justify-center rounded-lg border bg-card/92 shadow-lg backdrop-blur-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
           active
             ? 'border-brand-dim text-brand'
             : 'border-border/90 text-foreground hover:border-brand-dim hover:text-brand',
@@ -732,7 +756,7 @@ function FloatingMarkerPopup({
 
       <div className="flex items-center gap-3 pr-6">
         {icon && (
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-[#101318] p-1.5">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-secondary p-1.5">
             <img src={icon} alt="" className="size-full object-contain" />
           </div>
         )}
@@ -755,7 +779,7 @@ function FloatingMarkerPopup({
       {entry.petal && <div className="mt-1.5 text-[11px] text-ochre">Memory petal: {entry.petal}</div>}
 
       {entry.description && (
-        <div className="scroll-thin mt-2.5 max-h-32 overflow-y-auto border-l-2 border-brand-dim pl-2.5 text-xs leading-relaxed whitespace-pre-line text-[#d4c9a8]">
+        <div className="scroll-thin mt-2.5 max-h-32 overflow-y-auto border-l-2 border-brand-dim pl-2.5 text-xs leading-relaxed whitespace-pre-line text-lore">
           {entry.description}
         </div>
       )}
