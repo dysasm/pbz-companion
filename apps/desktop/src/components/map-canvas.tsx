@@ -1,8 +1,6 @@
 import {
   CheckCircle2,
   Crosshair,
-  Eye,
-  EyeOff,
   Layers,
   Minus,
   PanelLeftClose,
@@ -315,23 +313,20 @@ export function MapCanvas() {
       >
         <span className="flex min-w-0 items-center gap-2">
           <span
-            className="size-2 shrink-0 rounded-full"
-            style={{ backgroundColor: color.accent, opacity: on ? 1 : 0.4 }}
+            className="size-2 shrink-0 rounded-full transition-opacity"
+            style={{ backgroundColor: color.accent, opacity: on ? 1 : 0.25 }}
           />
           {icon && <img src={icon} alt="" className="size-4 shrink-0 object-contain" />}
-          <span className="truncate">{cat.name}</span>
+          <span className={cn('truncate', !on && 'line-through')}>{cat.name}</span>
         </span>
-        <span className="flex shrink-0 items-center gap-1.5">
-          <span
-            className={cn(
-              'numeric text-[11px]',
-              miss > 0 && !cat.extra ? 'font-semibold text-ochre' : 'text-muted-foreground',
-            )}
-          >
-            {miss > 0 ? `${miss} left · ` : ''}
-            {list.length}
-          </span>
-          {on ? <Eye className="size-3.5 text-brand" /> : <EyeOff className="size-3.5" />}
+        <span
+          className={cn(
+            'numeric shrink-0 text-[11px]',
+            miss > 0 && !cat.extra ? 'font-semibold text-ochre' : 'text-muted-foreground',
+          )}
+        >
+          {miss > 0 ? `${miss} left · ` : ''}
+          {list.length}
         </span>
       </button>
     );
