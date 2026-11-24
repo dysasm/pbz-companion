@@ -299,8 +299,8 @@ export function ChronicleScreen() {
             )}
 
             <Panel
-              title="Points of No Return & Missables"
-              description="Each gate triggers from a specific in-game action or boss flag—not a fixed chapter boundary. Expand any item for steps, rewards, and eligible save fixes."
+              title="Points of No Return & Quest Lockouts"
+              description="Major Points of No Return close multiple quests or alter regions. Single-Quest Lockouts only affect one individual reward if you defeat a target before talking to its NPC."
             >
               <div className="pbz-timeline">
                 {missables.pointsOfNoReturn.map((p) => {
@@ -348,6 +348,11 @@ export function ChronicleScreen() {
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="text-xs font-semibold text-foreground">{p.name}</span>
+                              {p.minor && (
+                                <Badge variant="outline" className="text-[10px]">
+                                  Quest Lockout
+                                </Badge>
+                              )}
                               {gateHasMissed ? (
                                 <Badge variant="bad">Passed · {missedCount} missed</Badge>
                               ) : gateAllClear ? (

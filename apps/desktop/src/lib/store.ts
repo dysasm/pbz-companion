@@ -161,7 +161,7 @@ export const useApp = create<AppStore>((set, get) => ({
   activeQuestPin: null,
   hiddenCats: ['key', 'treasure'],
   showCollectedOnMap: true,
-  showBellLabels: true,
+  showBellLabels: false,
   mapFocus: null,
   highlightMissableId: null,
   ...clearSlotCache(),

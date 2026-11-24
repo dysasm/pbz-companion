@@ -232,7 +232,7 @@
   position: absolute;
   inset: -6px;
   border-radius: 9999px;
-  border: 2px solid var(--cinnabar);
+  border: 2px solid var(--brand);
   animation: pbz-pulse 2s ease-out infinite;
   pointer-events: none;
 }

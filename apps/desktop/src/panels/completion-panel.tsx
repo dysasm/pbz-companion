@@ -8,7 +8,7 @@ import { HintTooltip } from '@/components/ui/tooltip';
 import { useApp } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
-export function CompletionPanel() {
+export function CompletionPanel({ hideRegionChips = false }: { hideRegionChips?: boolean } = {}) {
   const world = useApp((s) => s.world);
   const pending = useApp((s) => s.pending);
   const activeMapRegion = useApp((s) => s.activeMapRegion);
@@ -73,31 +73,33 @@ export function CompletionPanel() {
 
   return (
     <div className="space-y-3">
-      {/* Compact Region Chips */}
-      <div className="flex flex-wrap gap-1.5">
-        {world.regions.map((r) => {
-          const on = r.id === activeRegion.id;
-          const full = r.total > 0 && r.collected === r.total;
-          return (
-            <button
-              key={r.id}
-              type="button"
-              aria-pressed={on}
-              onClick={() => {
-                if (r.mapRegionId) setActiveMapRegion(r.mapRegionId);
-              }}
-              className={cn(
-                'cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
-                on
-                  ? 'border-brand bg-brand-soft text-foreground'
-                  : 'border-border bg-secondary/70 text-muted-foreground hover:border-brand-dim hover:text-foreground',
-              )}
-            >
-              {r.name} <b className={cn('numeric font-semibold', full ? 'text-jade' : 'text-ochre')}>{r.percent}%</b>
-            </button>
-          );
-        })}
-      </div>
+      {/* Compact Region Chips (hidden when parent map already renders the region bar) */}
+      {!hideRegionChips && (
+        <div className="flex flex-wrap gap-1.5">
+          {world.regions.map((r) => {
+            const on = r.id === activeRegion.id;
+            const full = r.total > 0 && r.collected === r.total;
+            return (
+              <button
+                key={r.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => {
+                  if (r.mapRegionId) setActiveMapRegion(r.mapRegionId);
+                }}
+                className={cn(
+                  'cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+                  on
+                    ? 'border-brand bg-brand-soft text-foreground'
+                    : 'border-border bg-secondary/70 text-muted-foreground hover:border-brand-dim hover:text-foreground',
+                )}
+              >
+                {r.name} <b className={cn('numeric font-semibold', full ? 'text-jade' : 'text-ochre')}>{r.percent}%</b>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Region heading + giant antique-gold percentage */}
       <div className="flex items-end justify-between border-b border-border px-1 pb-2.5">
