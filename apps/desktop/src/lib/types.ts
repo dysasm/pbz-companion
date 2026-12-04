@@ -1,15 +1,3 @@
-export type Section =
-  | 'overview'
-  | 'world'
-  | 'completion'
-  | 'missables'
-  | 'quests'
-  | 'weapons'
-  | 'gear'
-  | 'inventory'
-  | 'raw'
-  | 'settings';
-
 export type ThemePreference = 'dark' | 'light' | 'system';
 
 export interface AssetStatus {
@@ -78,6 +66,9 @@ export interface SaveMetadata {
   slots: SlotSummary[];
   dirty: boolean;
   pendingChanges: number;
+  revision: number;
+  canUndo: boolean;
+  undoDepth: number;
   backupPath: string | null;
 }
 
@@ -344,4 +335,30 @@ export interface RawSectionSummary {
 export interface RawOverviewView {
   sections: RawSectionSummary[];
   globalTags: string[];
+}
+
+export interface SlotSnapshot {
+  overview: OverviewView;
+  world: CompletionWorldView;
+  missables: MissablesView;
+  quests: QuestsView;
+}
+
+export interface WeaponBatchUpdate {
+  id: string;
+  kind: 'weapon' | 'phantom';
+  level: number;
+  snapSoul: boolean;
+}
+
+export interface GearBatchUpdate {
+  id: string;
+  kind: 'accessory' | 'medicine';
+  level: number;
+  maxCharges?: number | null;
+}
+
+export interface InventoryBatchUpdate {
+  id: string;
+  amount: number;
 }

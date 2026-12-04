@@ -33,8 +33,10 @@ function AppShell() {
   const save = useApp((s) => s.save);
   const workspaceMode = useApp((s) => s.workspaceMode);
   const loading = useApp((s) => s.loading);
+  const pending = useApp((s) => s.pending);
   const boot = useApp((s) => s.boot);
   const saveNow = useApp((s) => s.saveNow);
+  const undoEdit = useApp((s) => s.undoEdit);
   const backupNow = useApp((s) => s.backupNow);
   const discardChanges = useApp((s) => s.discardChanges);
   const openSave = useApp((s) => s.openSave);
@@ -73,14 +75,26 @@ function AppShell() {
       const mod = event.ctrlKey || event.metaKey;
       if (!mod) return;
       const key = event.key.toLowerCase();
+      const target = event.target as HTMLElement | null;
+      const editingText =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        Boolean(target?.isContentEditable);
+
       if (key === 's') {
         event.preventDefault();
-        if (save) void saveNow();
+        if (save && !useApp.getState().pending) void saveNow();
+      } else if (key === 'z' && !event.shiftKey && !editingText) {
+        if (save?.canUndo && !useApp.getState().pending) {
+          event.preventDefault();
+          void undoEdit();
+        }
       } else if (key === 'b') {
         event.preventDefault();
-        if (save) void backupNow();
+        if (save && !useApp.getState().pending) void backupNow();
       } else if (key === 'o') {
         event.preventDefault();
+        if (useApp.getState().pending) return;
         if (save?.dirty) {
           toast.error('Save or discard your changes before opening another save.');
           return;
@@ -97,7 +111,16 @@ function AppShell() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [backupNow, openSave, save, saveNow]);
+  }, [backupNow, openSave, save, saveNow, undoEdit]);
+
+  const busy = pending !== null;
+
+  function handleCloseDialogChange(open: boolean) {
+    setCloseOpen(open);
+    if (!open && desktop) {
+      void api.closeRequestCancelled().catch(() => undefined);
+    }
+  }
 
   return (
     <>
@@ -107,7 +130,7 @@ function AppShell() {
       ) : !desktop ? (
         <DesktopRequired />
       ) : (
-        <div className="relative flex h-svh w-full overflow-hidden bg-background">
+        <div id="app" className="relative flex h-svh w-full overflow-hidden bg-background">
           <CompanionPanel />
 
           <main className="relative flex min-w-0 flex-1 overflow-hidden">
@@ -119,7 +142,7 @@ function AppShell() {
             )}
           </main>
 
-          <Dialog open={closeOpen} onOpenChange={setCloseOpen}>
+          <Dialog open={closeOpen} onOpenChange={handleCloseDialogChange}>
             <DialogContent>
               <DialogHeader>
                 <DialogTitle>Close PBZ Companion?</DialogTitle>
@@ -129,21 +152,24 @@ function AppShell() {
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter className="gap-2 sm:justify-between">
-                <Button variant="ghost" onClick={() => setCloseOpen(false)}>
+                <Button variant="ghost" disabled={busy} onClick={() => handleCloseDialogChange(false)}>
                   Cancel
                 </Button>
                 <div className="flex gap-2">
                   <Button
                     variant="outline"
+                    disabled={busy}
                     onClick={async () => {
-                      setCloseOpen(false);
-                      await discardChanges();
-                      await api.closeWindow();
+                      if (await discardChanges()) {
+                        setCloseOpen(false);
+                        await api.closeWindow();
+                      }
                     }}
                   >
                     Discard and close
                   </Button>
                   <Button
+                    disabled={busy}
                     onClick={async () => {
                       if (await saveNow()) {
                         setCloseOpen(false);
@@ -167,7 +193,7 @@ function BootSplash() {
   return (
     <div className="flex h-svh items-center justify-center bg-background">
       <div className="flex flex-col items-center gap-4">
-        <div className="grid size-16 place-items-center rounded-2xl border border-brand-dim bg-[#1b1812] text-3xl text-brand">
+        <div className="grid size-16 place-items-center rounded-2xl border border-brand-dim bg-brand-surface text-3xl text-brand">
           刃
         </div>
         <div className="text-center">
@@ -188,7 +214,7 @@ function DesktopRequired() {
     <div className="flex h-svh items-center justify-center bg-background p-8">
       <div className="w-full max-w-lg rounded-2xl border bg-card p-6 shadow-xl">
         <div className="flex items-center gap-3">
-          <div className="grid size-11 place-items-center rounded-xl border border-brand-dim bg-[#1b1812] text-xl text-brand">
+          <div className="grid size-11 place-items-center rounded-xl border border-brand-dim bg-brand-surface text-xl text-brand">
             刃
           </div>
           <div>
@@ -203,7 +229,7 @@ function DesktopRequired() {
         </p>
         <div className="mt-4 flex items-center gap-2 rounded-lg border bg-secondary p-3 font-mono text-xs">
           <Terminal className="size-3.5 text-brand" />
-          npm.cmd run desktop
+          pnpm desktop
         </div>
         <div className="mt-5 grid gap-2 text-xs text-muted-foreground sm:grid-cols-3">
           <MiniFeature icon={<AppWindow />} title="Native Tauri 2" text="Single standalone .exe" />

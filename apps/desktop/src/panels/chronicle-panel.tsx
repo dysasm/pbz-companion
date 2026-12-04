@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Flag, ScrollText, ShieldAlert, Wrench } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useApp } from '@/lib/store';
 import type { MissableItemView, PonrView, QuestItemView } from '@/lib/types';
@@ -66,6 +66,7 @@ export function ChroniclePanel() {
   const missables = useApp((s) => s.missables);
   const pending = useApp((s) => s.pending);
   const highlightMissableId = useApp((s) => s.highlightMissableId);
+  const clearHighlightMissable = useApp((s) => s.clearHighlightMissable);
   const focusQuestPin = useApp((s) => s.focusQuestPin);
   const focusOnMap = useApp((s) => s.focusOnMap);
   const applyMissableFix = useApp((s) => s.applyMissableFix);
@@ -74,6 +75,7 @@ export function ChroniclePanel() {
   const [openChapters, setOpenChapters] = useState<Set<string>>(() => new Set());
   const [openMissables, setOpenMissables] = useState<Set<string>>(() => new Set());
   const [ponrExpanded, setPonrExpanded] = useState<Record<string, boolean>>({});
+  const missableRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   useEffect(() => {
     if (!highlightMissableId || !missables) return;
@@ -82,6 +84,10 @@ export function ChroniclePanel() {
     setFilter('all');
     setOpenMissables((prev) => new Set(prev).add(item.id));
     setPonrExpanded((prev) => ({ ...prev, [item.ponr]: true }));
+    const frame = requestAnimationFrame(() => {
+      missableRefs.current[item.id]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [highlightMissableId, missables]);
 
   const questById = useMemo(() => {
@@ -111,7 +117,6 @@ export function ChroniclePanel() {
     };
   }, [missables, questById]);
 
-  // Determine the player's current story chapter for the "YOU ARE HERE" gold beacon
   const currentChapterId = useMemo(() => {
     const allChapters = STORY_ACTS.flatMap((a) => a.chapters);
     const active = allChapters.find((c) => questById.get(c.questId)?.status === 'progress');
@@ -180,9 +185,9 @@ export function ChroniclePanel() {
             type="button"
             onClick={() => setFilter(id)}
             className={cn(
-              'cursor-pointer rounded-full border px-2.5 py-1 text-[11px] transition-colors',
+              'rounded-full border px-2.5 py-1 text-[11px] transition-colors',
               filter === id
-                ? 'border-brand-dim bg-[#1f1b12] text-brand'
+                ? 'border-brand-dim bg-brand-soft text-brand'
                 : 'border-border bg-secondary text-muted-foreground hover:text-foreground',
             )}
           >
@@ -196,7 +201,7 @@ export function ChroniclePanel() {
         {STORY_ACTS.map((act) => (
           <section key={act.id} className="space-y-2">
             <div className="flex items-center gap-2 px-1">
-              <span className="rounded border border-brand-dim/60 bg-[#1c1810] px-1.5 py-0.5 text-[9.5px] font-semibold tracking-[0.12em] text-brand uppercase">
+              <span className="rounded border border-brand-dim/60 bg-brand-surface px-1.5 py-0.5 text-[9.5px] font-semibold tracking-[0.12em] text-brand uppercase">
                 {act.actLabel}
               </span>
               <span className="text-[11px] font-semibold tracking-[0.06em] text-foreground/85 uppercase">
@@ -213,7 +218,6 @@ export function ChroniclePanel() {
                 const st = q?.status ?? 'todo';
                 const ponrs = ch.ponrIds.map((pid) => ponrById.get(pid)).filter((p): p is PonrView => Boolean(p));
 
-                // In filtered missables modes, hide chapters that have no visible missables unless current
                 const hasVisibleMissables = ponrs.some((p) =>
                   missables.missables.some((m) => m.ponr === p.id && matchesMissable(m)),
                 );
@@ -227,9 +231,9 @@ export function ChroniclePanel() {
                     <span
                       className={cn(
                         'absolute top-1 left-0 flex size-3.5 items-center justify-center rounded-full border-2 bg-card',
-                        st === 'done' && 'border-jade bg-[#17281e]',
-                        isCurrent && 'border-brand bg-[#2d2310] shadow-[0_0_0_4px_rgba(217,185,106,0.2)]',
-                        st !== 'done' && !isCurrent && 'border-[#4b515b]',
+                        st === 'done' && 'border-jade bg-ok-soft',
+                        isCurrent && 'border-brand bg-brand-soft shadow-[0_0_0_4px_rgba(217,185,106,0.2)]',
+                        st !== 'done' && !isCurrent && 'border-muted-foreground/50',
                       )}
                     >
                       {st === 'done' && <span className="size-1.5 rounded-full bg-jade" />}
@@ -240,7 +244,7 @@ export function ChroniclePanel() {
                     <div
                       className={cn(
                         'rounded-lg border transition-colors',
-                        isCurrent ? 'border-brand-dim bg-[#1d1911]' : 'border-border/80 bg-secondary/85',
+                        isCurrent ? 'border-brand-dim bg-brand-soft' : 'border-border/80 bg-secondary/85',
                       )}
                     >
                       <button
@@ -253,7 +257,7 @@ export function ChroniclePanel() {
                             return next;
                           })
                         }
-                        className="flex w-full cursor-pointer items-start justify-between gap-2 px-3 py-2 text-left"
+                        className="flex w-full items-start justify-between gap-2 px-3 py-2 text-left"
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -302,7 +306,7 @@ export function ChroniclePanel() {
                                     'mt-1.5 size-[6px] shrink-0 rounded-full border',
                                     br.state === 'done' && 'border-jade bg-jade',
                                     br.state === 'active' && 'border-ochre bg-ochre',
-                                    br.state === 'none' && 'border-[#5b616b]',
+                                    br.state === 'none' && 'border-muted-foreground/50',
                                   )}
                                 />
                                 <span className={cn('min-w-0 flex-1', br.state === 'done' && 'text-muted-foreground')}>
@@ -312,7 +316,7 @@ export function ChroniclePanel() {
                                   <button
                                     type="button"
                                     onClick={() => jumpToBranch(q, br)}
-                                    className="shrink-0 cursor-pointer rounded border border-border px-1.5 py-0 text-[10px] leading-4 text-brand hover:border-brand"
+                                    className="shrink-0 rounded border border-border px-1.5 py-0 text-[10px] leading-4 text-brand hover:border-brand"
                                   >
                                     map
                                   </button>
@@ -338,7 +342,7 @@ export function ChroniclePanel() {
                           <button
                             type="button"
                             onClick={() => setPonrExpanded((prev) => ({ ...prev, [p.id]: !expanded }))}
-                            className="flex w-full cursor-pointer items-start gap-2 text-left"
+                            className="flex w-full items-start gap-2 text-left"
                           >
                             {p.minor ? (
                               <Flag
@@ -354,7 +358,7 @@ export function ChroniclePanel() {
                             )}
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-[11.5px] font-medium leading-snug text-foreground">{p.name}</span>
+                                <span className="text-[11.5px] leading-snug font-medium text-foreground">{p.name}</span>
                               </div>
                               <div className="mt-0.5 text-[10px] text-muted-foreground">
                                 <span className={p.passed ? 'text-cinnabar' : 'text-jade'}>
@@ -362,6 +366,9 @@ export function ChroniclePanel() {
                                 </span>
                                 {items.length > 0 ? ` · ${items.length - left}/${items.length} missables done` : ''}
                               </div>
+                              {p.note && (
+                                <p className="mt-1 text-[10.5px] leading-snug text-muted-foreground">{p.note}</p>
+                              )}
                             </div>
                             {items.length > 0 &&
                               (expanded ? (
@@ -375,25 +382,34 @@ export function ChroniclePanel() {
                             <div className="mt-2 space-y-1 border-t border-border/60 pt-2">
                               {visible.map((m) => {
                                 const open = openMissables.has(m.id);
+                                const highlighted = highlightMissableId === m.id;
                                 return (
                                   <div
                                     key={m.id}
+                                    ref={(el) => {
+                                      missableRefs.current[m.id] = el;
+                                    }}
                                     className={cn(
-                                      'rounded-md border bg-secondary',
-                                      open ? 'border-border' : 'border-transparent',
+                                      'rounded-md border bg-secondary transition-shadow',
+                                      highlighted
+                                        ? 'border-brand ring-2 ring-brand/40'
+                                        : open
+                                          ? 'border-border'
+                                          : 'border-transparent',
                                     )}
                                   >
                                     <button
                                       type="button"
-                                      onClick={() =>
+                                      onClick={() => {
+                                        if (highlighted) clearHighlightMissable();
                                         setOpenMissables((prev) => {
                                           const next = new Set(prev);
                                           if (next.has(m.id)) next.delete(m.id);
                                           else next.add(m.id);
                                           return next;
-                                        })
-                                      }
-                                      className="flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-left text-xs hover:text-white"
+                                        });
+                                      }}
+                                      className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-xs text-foreground hover:text-brand"
                                     >
                                       <span
                                         className={cn(
@@ -402,7 +418,7 @@ export function ChroniclePanel() {
                                           m.status === 'missed' && 'bg-cinnabar shadow-[0_0_0_3px_rgba(201,86,63,0.2)]',
                                           m.status === 'late' && 'border-[1.5px] border-cinnabar bg-transparent',
                                           (m.status === 'open' || m.status === 'ready') && 'bg-ochre',
-                                          m.status === 'todo' && 'bg-[#6d7684]',
+                                          m.status === 'todo' && 'bg-muted-foreground/60',
                                         )}
                                       />
                                       <span
@@ -413,12 +429,17 @@ export function ChroniclePanel() {
                                       >
                                         {m.name}
                                       </span>
+                                      {m.progressCurrent !== null && m.progressTotal !== null && (
+                                        <span className="numeric shrink-0 rounded bg-background/70 px-1.5 py-0.5 text-[9.5px] text-ochre">
+                                          {m.progressCurrent}/{m.progressTotal}
+                                        </span>
+                                      )}
                                       <span
                                         className={cn(
                                           'shrink-0 text-[10px] whitespace-nowrap',
                                           m.status === 'done' && 'text-jade',
                                           m.status === 'missed' && 'text-cinnabar',
-                                          m.status === 'late' && 'text-[#c98a7c]',
+                                          m.status === 'late' && 'text-bad-strong',
                                           (m.status === 'open' || m.status === 'ready') && 'text-ochre',
                                           m.status === 'todo' && 'text-muted-foreground',
                                         )}
@@ -429,7 +450,22 @@ export function ChroniclePanel() {
 
                                     {open && (
                                       <div className="space-y-2 border-t border-border/60 px-2.5 py-2 pl-6 text-[11px]">
-                                        <p className="leading-relaxed text-foreground/80">{m.how}</p>
+                                        {m.before && (
+                                          <div className="text-[10.5px] text-muted-foreground">
+                                            <span className="font-medium text-foreground/80">Before:</span> {m.before}
+                                          </div>
+                                        )}
+                                        <p className="leading-relaxed text-foreground/85">{m.how}</p>
+                                        {m.progressCurrent !== null && m.progressTotal !== null && (
+                                          <div className="flex items-center justify-between rounded bg-background/60 px-2 py-1 text-[10.5px]">
+                                            <span className="text-muted-foreground">
+                                              {m.progressLabel || 'Progress'}
+                                            </span>
+                                            <span className="numeric font-medium text-ochre">
+                                              {m.progressCurrent} / {m.progressTotal}
+                                            </span>
+                                          </div>
+                                        )}
                                         {m.statusNote && (
                                           <div
                                             className={cn(
@@ -460,7 +496,7 @@ export function ChroniclePanel() {
                                             ))}
                                           </div>
                                         )}
-                                        {m.canFix && m.fixText && (
+                                        {m.canFix && m.fixText ? (
                                           <div className="space-y-1.5 border-t border-border/60 pt-2">
                                             <div className="text-[10.5px] text-brand">{m.fixText}</div>
                                             <Button
@@ -473,6 +509,13 @@ export function ChroniclePanel() {
                                               Apply fix to save
                                             </Button>
                                           </div>
+                                        ) : (
+                                          m.status !== 'done' &&
+                                          m.noFixNote && (
+                                            <div className="border-t border-border/60 pt-1.5 text-[10.5px] text-muted-foreground">
+                                              {m.noFixNote}
+                                            </div>
+                                          )
                                         )}
                                       </div>
                                     )}
