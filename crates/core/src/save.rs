@@ -8,10 +8,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 use walkdir::WalkDir;
+
+const UNDO_DEPTH: usize = 50;
 
 const DEFAULT_STEAM_DIRS: &[&str] = &[
     r"C:\Program Files (x86)\Steam\steamapps\common\PBZ",
@@ -65,6 +68,9 @@ pub struct SaveMetadata {
     pub slots: Vec<SlotSummary>,
     pub dirty: bool,
     pub pending_changes: usize,
+    pub revision: u64,
+    pub can_undo: bool,
+    pub undo_depth: usize,
     pub backup_path: Option<String>,
 }
 
@@ -84,22 +90,34 @@ struct FileFingerprint {
     sha256: [u8; 32],
 }
 
-fn fingerprint(path: &Path) -> Result<FileFingerprint> {
-    let meta = fs::metadata(path)?;
-    let bytes = fs::read(path)?;
+fn fingerprint_from_bytes(meta: &fs::Metadata, bytes: &[u8]) -> FileFingerprint {
     let mtime_secs = meta
         .modified()
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_secs());
     let mut hasher = Sha256::new();
-    hasher.update(&bytes);
+    hasher.update(bytes);
     let digest: [u8; 32] = hasher.finalize().into();
-    Ok(FileFingerprint {
+    FileFingerprint {
         size: meta.len(),
         mtime_secs,
         sha256: digest,
-    })
+    }
+}
+
+fn read_file_and_fingerprint(path: &Path) -> Result<(Vec<u8>, FileFingerprint)> {
+    let mut f = fs::File::open(path)?;
+    let meta = f.metadata()?;
+    let mut bytes = Vec::with_capacity(usize::try_from(meta.len()).unwrap_or(0));
+    f.read_to_end(&mut bytes)?;
+    let fp = fingerprint_from_bytes(&meta, &bytes);
+    Ok((bytes, fp))
+}
+
+fn fingerprint(path: &Path) -> Result<FileFingerprint> {
+    let (_, fp) = read_file_and_fingerprint(path)?;
+    Ok(fp)
 }
 
 pub fn default_game_install_dir() -> Option<PathBuf> {
@@ -192,8 +210,8 @@ pub fn discover_saves(game_dir: Option<&Path>, extra_folders: &[PathBuf]) -> Sca
                 .ok()
                 .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
                 .map_or(0, |d| d.as_millis() as u64);
-            let dedupe_key = (meta.len(), mtime_ms / 1000);
-            if !seen_files.insert(dedupe_key) {
+            let canon_file = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+            if !seen_files.insert(canon_file) {
                 continue;
             }
 
@@ -277,6 +295,13 @@ fn read_head_4(path: &Path) -> Result<[u8; 4]> {
     Ok(buf)
 }
 
+struct UndoEntry {
+    slot_name: String,
+    prev_text: Option<String>,
+    prev_json: Option<Value>,
+    prev_ops_len: usize,
+}
+
 pub struct SaveSession {
     path: PathBuf,
     fingerprint: FileFingerprint,
@@ -287,14 +312,17 @@ pub struct SaveSession {
     /// Live preview of patched JSON per slot name so reads reflect staged edits immediately.
     working_json: HashMap<String, Value>,
     working_text: HashMap<String, String>,
+    /// Exact per-command undo snapshots (capped at `UNDO_DEPTH`).
+    undo_stack: Vec<UndoEntry>,
+    /// Monotonically increasing revision counter across edits, undos, discards, and writes.
+    revision: u64,
     last_backup: Option<PathBuf>,
 }
 
 impl SaveSession {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref().to_path_buf();
-        let bytes = fs::read(&path)?;
-        let fp = fingerprint(&path)?;
+        let (bytes, fp) = read_file_and_fingerprint(&path)?;
         let container = PbzsContainer::parse(&bytes)?;
 
         let active_slot = pick_newest_slot(&container).ok_or_else(|| {
@@ -309,6 +337,8 @@ impl SaveSession {
             pending_ops: HashMap::new(),
             working_json: HashMap::new(),
             working_text: HashMap::new(),
+            undo_stack: Vec::new(),
+            revision: 0,
             last_backup: None,
         })
     }
@@ -343,10 +373,55 @@ impl SaveSession {
         self.pending_ops.values().map(Vec::len).sum()
     }
 
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    pub fn undo_depth(&self) -> usize {
+        self.undo_stack.len()
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.undo_stack.is_empty()
+    }
+
+    /// Revert the most recent edit command exactly, restoring the slot's previous text,
+    /// parsed JSON, and pending-ops state. Returns `true` if a step was undone.
+    pub fn undo(&mut self) -> Result<bool> {
+        let Some(entry) = self.undo_stack.pop() else {
+            return Ok(false);
+        };
+        match entry.prev_text {
+            Some(t) => {
+                self.working_text.insert(entry.slot_name.clone(), t);
+            }
+            None => {
+                self.working_text.remove(&entry.slot_name);
+            }
+        }
+        match entry.prev_json {
+            Some(j) => {
+                self.working_json.insert(entry.slot_name.clone(), j);
+            }
+            None => {
+                self.working_json.remove(&entry.slot_name);
+            }
+        }
+        if entry.prev_ops_len == 0 {
+            self.pending_ops.remove(&entry.slot_name);
+        } else if let Some(ops) = self.pending_ops.get_mut(&entry.slot_name) {
+            ops.truncate(entry.prev_ops_len);
+        }
+        self.revision = self.revision.saturating_add(1);
+        Ok(true)
+    }
+
     pub fn discard(&mut self) {
         self.pending_ops.clear();
         self.working_json.clear();
         self.working_text.clear();
+        self.undo_stack.clear();
+        self.revision = self.revision.saturating_add(1);
     }
 
     pub fn active_json(&self) -> Result<&Value> {
@@ -387,15 +462,25 @@ impl SaveSession {
         if ops.is_empty() {
             return Ok(());
         }
-        let current_text = self.slot_text(slot_name)?.to_string();
-        let next_text = apply_ops(&current_text, &ops)?;
+        let next_text = apply_ops(self.slot_text(slot_name)?, &ops)?;
         let next_json: Value = serde_json::from_str(&next_text)?;
-        self.working_text.insert(slot_name.to_string(), next_text);
-        self.working_json.insert(slot_name.to_string(), next_json);
+        let prev_ops_len = self.pending_ops.get(slot_name).map_or(0, Vec::len);
+        let prev_text = self.working_text.insert(slot_name.to_string(), next_text);
+        let prev_json = self.working_json.insert(slot_name.to_string(), next_json);
+        if self.undo_stack.len() >= UNDO_DEPTH {
+            self.undo_stack.remove(0);
+        }
+        self.undo_stack.push(UndoEntry {
+            slot_name: slot_name.to_string(),
+            prev_text,
+            prev_json,
+            prev_ops_len,
+        });
         self.pending_ops
             .entry(slot_name.to_string())
             .or_default()
             .extend(ops);
+        self.revision = self.revision.saturating_add(1);
         Ok(())
     }
 
@@ -481,6 +566,9 @@ impl SaveSession {
             slots,
             dirty: self.is_dirty(),
             pending_changes: self.pending_change_count(),
+            revision: self.revision,
+            can_undo: self.can_undo(),
+            undo_depth: self.undo_depth(),
             backup_path: self
                 .last_backup
                 .as_ref()
@@ -496,22 +584,39 @@ impl SaveSession {
             .and_then(|n| n.to_str())
             .unwrap_or("PBZSaveGame.sav");
         let parent = self.path.parent().unwrap_or_else(|| Path::new("."));
-        let mut target = parent.join(format!("{file_name}.{stamp}.bak"));
-        let mut idx = 1usize;
-        while target.exists() {
-            idx += 1;
-            target = parent.join(format!("{file_name}.{stamp}-{idx}.bak"));
+        let original = fs::read(&self.path)?;
+
+        let mut idx = 0usize;
+        loop {
+            let candidate = if idx == 0 {
+                parent.join(format!("{file_name}.{stamp}.bak"))
+            } else {
+                parent.join(format!("{file_name}.{stamp}-{idx}.bak"))
+            };
+            match OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&candidate)
+            {
+                Ok(mut file) => {
+                    file.write_all(&original)?;
+                    file.sync_all()?;
+                    self.last_backup = Some(candidate.clone());
+                    return Ok(candidate);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    idx += 1;
+                }
+                Err(e) => return Err(e.into()),
+            }
         }
-        fs::copy(&self.path, &target)?;
-        self.last_backup = Some(target.clone());
-        Ok(target)
     }
 
     /// Safely write all staged edits to disk:
     /// 1. Refuses if the file changed on disk since open (stale-file guard).
     /// 2. Re-seals only modified slots with Oodle stored blocks + AES-256-GCM.
-    /// 3. Re-parses the entire finished file to verify every slot decodes cleanly.
-    /// 4. Creates a timestamped `.bak` copy if none was created yet in this session.
+    /// 3. Re-parses the finished file and verifies every modified and previously readable slot.
+    /// 4. Creates a fresh timestamped `.bak` copy beside the original before every write.
     /// 5. Writes to a temporary file beside the target and atomically replaces it.
     pub fn write(&mut self) -> Result<WriteReport> {
         if !self.is_dirty() {
@@ -541,11 +646,20 @@ impl SaveSession {
         }
         slots_modified.sort();
 
-        // 3. Serialize and round-trip verify the entire container
+        // 3. Serialize and round-trip verify all modified and previously-readable slots
+        let previously_ok: HashSet<String> = self
+            .container
+            .slots
+            .iter()
+            .filter(|s| s.error.is_none())
+            .map(|s| s.name.clone())
+            .collect();
         let encoded_bytes = self.container.write_with_replacements(&replacements)?;
         let verified = PbzsContainer::parse(&encoded_bytes)?;
         for slot in &verified.slots {
-            if let Some(err) = &slot.error {
+            if let Some(err) = &slot.error
+                && (replacements.contains_key(&slot.name) || previously_ok.contains(&slot.name))
+            {
                 return Err(Error::Verification(format!(
                     "Slot {} failed post-write verification: {err}",
                     slot.name
@@ -553,20 +667,26 @@ impl SaveSession {
             }
         }
 
-        // 4. Backup original before first write
-        let backup_path = if let Some(existing) = &self.last_backup {
-            Some(existing.clone())
-        } else {
-            Some(self.create_backup()?)
-        };
+        // 4. Create a fresh timestamped backup before every write
+        let backup_path = Some(self.create_backup()?);
 
-        // 5. Atomic temp write + replace
+        // 5. Atomic temp write + sync + replace
         let parent = self.path.parent().unwrap_or_else(|| Path::new("."));
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
-        let tmp_path = parent.join(format!(".pbz-companion-write-{nonce}.tmp"));
-        fs::write(&tmp_path, &encoded_bytes)?;
+        let tmp_path = parent.join(format!(
+            ".pbz-companion-write-{}-{nonce}.tmp",
+            std::process::id()
+        ));
+        {
+            let mut tmp = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&tmp_path)?;
+            tmp.write_all(&encoded_bytes)?;
+            tmp.sync_all()?;
+        }
         if let Err(err) = replace_file(&tmp_path, &self.path) {
             let _ = fs::remove_file(&tmp_path);
             return Err(err);
@@ -578,6 +698,8 @@ impl SaveSession {
         self.pending_ops.clear();
         self.working_json.clear();
         self.working_text.clear();
+        self.undo_stack.clear();
+        self.revision = self.revision.saturating_add(1);
 
         Ok(WriteReport {
             path: self.path.to_string_lossy().to_string(),
@@ -589,15 +711,15 @@ impl SaveSession {
 }
 
 fn replace_file(tmp: &Path, dest: &Path) -> Result<()> {
-    match fs::rename(tmp, dest) {
-        Ok(()) => Ok(()),
-        Err(_) => {
-            // On Windows, fs::rename may fail if destination exists on some filesystems.
-            fs::copy(tmp, dest)?;
-            let _ = fs::remove_file(tmp);
-            Ok(())
-        }
-    }
+    fs::rename(tmp, dest).map_err(|e| {
+        Error::Io(std::io::Error::new(
+            e.kind(),
+            format!(
+                "Could not atomically replace {} (is the game currently open?): {e}",
+                dest.display()
+            ),
+        ))
+    })
 }
 
 fn pick_newest_slot(container: &PbzsContainer) -> Option<String> {
