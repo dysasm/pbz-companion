@@ -4,37 +4,162 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build and release again (leave empty for a build without a release)
+        required: false
+        default: ""
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}-${{ inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
 
 jobs:
-  build-windows:
+  desktop:
+    name: Windows installers
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7.0.1
         with:
-          node-version: 22
-          cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-      - run: npm ci
-      - run: npm run desktop:build
-      - name: Package portable zip
-        shell: pwsh
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - name: Check the tag
+        if: env.TAG != ''
+        shell: bash
         run: |
-          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { 'dev' }
-          New-Item -ItemType Directory -Force -Path release-artifacts | Out-Null
-          Copy-Item target/release/bundle/nsis/*-setup.exe "release-artifacts/pbz-companion-$tag-windows-x64-setup.exe"
-          Copy-Item target/release/bundle/msi/*.msi "release-artifacts/pbz-companion-$tag-windows-x64.msi"
-          Compress-Archive -Path target/release/pbz-companion.exe -DestinationPath "release-artifacts/pbz-companion-$tag-windows-x64.zip" -Force
-      - uses: actions/upload-artifact@v4
+          set -euo pipefail
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::tag $TAG does not match the workspace version $version in Cargo.toml"
+            exit 1
+          fi
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2.9.3
         with:
-          name: pbz-companion-windows-x64
-          path: release-artifacts/*
-      - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+          save-if: ${{ github.ref_type == 'tag' }}
+      - uses: actions/setup-node@v7.2.0
         with:
-          files: release-artifacts/*
-          generate_release_notes: true
+          node-version: 24
+      - name: Install the UI's dependencies
+        shell: bash
+        run: |
+          npm install --global "$(node -p 'require("./package.json").packageManager')"
+          pnpm install --frozen-lockfile
+      - name: Build
+        shell: bash
+        run: pnpm --filter @pbz/desktop tauri build --bundles nsis,msi
+      - name: Collect
+        shell: bash
+        env:
+          VERSION: ${{ env.TAG || github.sha }}
+        run: |
+          set -euo pipefail
+          name="pbz-companion-${VERSION}-windows-x64"
+          mkdir dist
+          exe=(target/release/bundle/nsis/*-setup.exe)
+          msi=(target/release/bundle/msi/*.msi)
+          app=target/release/pbz-companion.exe
+          if [ "${#exe[@]}" -ne 1 ] || [ "${#msi[@]}" -ne 1 ] || [ ! -f "$app" ]; then
+            echo "::error::expected one NSIS installer, one MSI and the app's exe"
+            ls -R target/release/bundle
+            exit 1
+          fi
+          cp "${exe[0]}" "dist/$name-setup.exe"
+          cp "${msi[0]}" "dist/$name.msi"
+          pwsh -NoProfile -Command "Compress-Archive -Path '$app' -DestinationPath 'dist/$name.zip'"
+          ls -l dist
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: windows-downloads
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag' || inputs.tag
+    needs: [desktop]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: actions/attest-build-provenance@v4.2.2
+        if: ${{ !github.event.repository.private }}
+        with:
+          subject-path: dist/*
+      - name: Release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLIC: ${{ !github.event.repository.private }}
+        run: |
+          set -euo pipefail
+          ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.type + " " + .object.sha')
+          if [ "${ref%% *}" = tag ]; then
+            gh api "repos/$GITHUB_REPOSITORY/git/tags/${ref#* }" --jq .message |
+              sed '/^-----BEGIN \(SSH\|PGP\) SIGNATURE-----$/,$d' | sed '1d' | sed '/./,$!d' > changes.md
+          else
+            : > changes.md
+          fi
+          previous=$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2>/dev/null || true)
+          repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          name="pbz-companion-$TAG-windows-x64"
+          {
+            if [ -s changes.md ]; then
+              cat changes.md
+              echo
+            fi
+            echo "### Downloads"
+            echo
+            echo "| File | What it is |"
+            echo "| --- | --- |"
+            echo "| \`$name-setup.exe\` | Windows setup program, for the current user or all users |"
+            echo "| \`$name.msi\` | Windows MSI package, for all users and managed installs |"
+            echo "| \`$name.zip\` | Portable: the app on its own, to run without installing |"
+            echo
+            echo "The installers are not code-signed, so Windows SmartScreen may warn before the first run."
+            echo
+            echo "GitHub shows each file's SHA-256 beside it on this page."
+            if [ "$PUBLIC" = true ]; then
+              echo "Check where it was built with \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`."
+            fi
+            echo
+            if [ -n "$previous" ]; then
+              echo "**Full changelog**: $repo/compare/$previous...$TAG"
+            else
+              echo "**Full changelog**: $repo/commits/$TAG"
+            fi
+          } > notes.md
+          cat notes.md
+          if [ ! -s changes.md ]; then
+            echo "::warning::tag $TAG has no release notes in its message"
+          fi
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes
+          fi
+          highest=$(git tag --list 'v*' --sort=-v:refname | head -n 1)
+          latest=false
+          [ "$TAG" = "$highest" ] && latest=true
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "$TAG" \
+            --notes-file notes.md --latest="$latest" --verify-tag
