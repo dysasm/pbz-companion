@@ -1,5 +1,5 @@
 import { CheckCircle2, Crosshair, Minus, Plus, RotateCcw, Snowflake, Sun, X } from 'lucide-react';
-import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState, type WheelEvent } from 'react';
+import { type PointerEvent, type WheelEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { entryIconUrl, mapBellIconUrl, mapImageUrl } from '@/components/game-assets';
 import { Button } from '@/components/ui/button';
 import { useApp } from '@/lib/store';

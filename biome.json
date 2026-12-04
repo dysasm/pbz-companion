@@ -1,9 +1,22 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-  "vcs": {
-    "enabled": true,
-    "clientKind": "git",
-    "useIgnoreFile": true
+  "assist": {
+    "actions": {
+      "preset": "recommended",
+      "source": {
+        "organizeImports": {
+          "level": "on",
+          "options": {
+            "identifierOrder": "lexicographic"
+          }
+        }
+      }
+    }
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
   },
   "files": {
     "includes": [
@@ -13,18 +26,8 @@
       "!**/target",
       "!apps/desktop/src-tauri/gen",
       "!apps/desktop/src-tauri/icons",
-      "!crates/core/data",
-      "!PBZ-Map-Companion"
+      "!crates/core/data"
     ]
-  },
-  "assist": {
-    "actions": {
-      "source": {
-        "organizeImports": {
-          "level": "on"
-        }
-      }
-    }
   },
   "formatter": {
     "indentStyle": "space",
@@ -36,14 +39,14 @@
       "quoteStyle": "single"
     }
   },
-  "css": {
-    "parser": {
-      "tailwindDirectives": true
-    }
-  },
   "linter": {
     "rules": {
       "preset": "recommended"
+    }
+  },
+  "markdown": {
+    "parser": {
+      "frontmatter": true
     }
   },
   "overrides": [
@@ -62,5 +65,10 @@
         }
       }
     }
-  ]
+  ],
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  }
 }
