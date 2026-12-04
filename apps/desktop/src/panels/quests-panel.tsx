@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { SearchField } from '@/components/fields';
 import { useApp } from '@/lib/store';
 import type { QuestItemView } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -15,21 +16,39 @@ const QLABEL: Record<QuestItemView['status'], string> = {
 
 export function QuestsPanel() {
   const quests = useApp((s) => s.quests);
+  const missables = useApp((s) => s.missables);
   const focusOnMap = useApp((s) => s.focusOnMap);
   const focusQuestPin = useApp((s) => s.focusQuestPin);
   const openMissable = useApp((s) => s.openMissable);
 
   const [filter, setFilter] = useState<Filter>('progress');
   const [sort, setSort] = useState<Sort>('region');
+  const [query, setQuery] = useState('');
   const [openIds, setOpenIds] = useState<Set<string>>(() => new Set());
+
+  const missableNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const m of missables?.missables ?? []) {
+      map.set(m.id, m.name);
+    }
+    return map;
+  }, [missables]);
 
   const groups = useMemo(() => {
     if (!quests) return [];
+    const needle = query.trim().toLowerCase();
     const visible = quests.quests.filter((q) => {
-      if (filter === 'progress') return q.status === 'progress';
-      if (filter === 'notdone') return q.status !== 'done';
-      if (filter === 'done') return q.status === 'done';
-      return true;
+      if (filter === 'progress' && q.status !== 'progress') return false;
+      if (filter === 'notdone' && q.status === 'done') return false;
+      if (filter === 'done' && q.status !== 'done') return false;
+      if (!needle) return true;
+      return (
+        q.title.toLowerCase().includes(needle) ||
+        q.id.toLowerCase().includes(needle) ||
+        q.regionName.toLowerCase().includes(needle) ||
+        (q.currentStep?.toLowerCase().includes(needle) ?? false) ||
+        q.branches.some((b) => b.text.toLowerCase().includes(needle))
+      );
     });
 
     if (sort === 'story') {
@@ -50,7 +69,7 @@ export function QuestsPanel() {
       byRegion.set(q.regionName, list);
     }
     return [...byRegion.entries()];
-  }, [filter, quests, sort]);
+  }, [filter, query, quests, sort]);
 
   if (!quests) {
     return <div className="p-4 text-center text-xs text-muted-foreground">Load a save to see quests.</div>;
@@ -63,8 +82,19 @@ export function QuestsPanel() {
     done: quests.done,
   };
 
+  function emptyMessage(): string {
+    if (query.trim()) return `No quests match "${query.trim()}".`;
+    if (filter === 'progress') return 'No quest currently in progress.';
+    if (filter === 'done') return 'No completed quests yet.';
+    if (filter === 'notdone') return 'Every quest in the log is done.';
+    return 'No quests in log.';
+  }
+
   return (
     <div className="space-y-3">
+      {/* Search quests */}
+      <SearchField value={query} onChange={setQuery} placeholder="Search quests, steps, or regions…" />
+
       {/* Filter pills */}
       <div className="flex flex-wrap gap-1.5">
         {(
@@ -80,9 +110,9 @@ export function QuestsPanel() {
             type="button"
             onClick={() => setFilter(id)}
             className={cn(
-              'cursor-pointer rounded-full border px-2.5 py-1 text-[11px] transition-colors',
+              'rounded-full border px-2.5 py-1 text-[11px] transition-colors',
               filter === id
-                ? 'border-brand-dim bg-[#1f1b12] text-brand'
+                ? 'border-brand-dim bg-brand-soft text-brand'
                 : 'border-border bg-secondary text-muted-foreground hover:text-foreground',
             )}
           >
@@ -105,8 +135,8 @@ export function QuestsPanel() {
             type="button"
             onClick={() => setSort(id)}
             className={cn(
-              'cursor-pointer rounded px-1.5 py-0.5 transition-colors',
-              sort === id ? 'bg-[#1f1b12] text-brand' : 'hover:text-foreground',
+              'rounded px-1.5 py-0.5 transition-colors',
+              sort === id ? 'bg-brand-soft text-brand' : 'hover:text-foreground',
             )}
           >
             {label}
@@ -114,11 +144,7 @@ export function QuestsPanel() {
         ))}
       </div>
 
-      {groups.length === 0 && (
-        <div className="px-1 text-xs text-jade">
-          {filter === 'progress' ? 'No quest currently in progress.' : 'Every quest in the log is done.'}
-        </div>
-      )}
+      {groups.length === 0 && <div className="px-1 text-xs text-muted-foreground">{emptyMessage()}</div>}
 
       {groups.map(([label, list]) => {
         const done = list.filter((q) => q.status === 'done').length;
@@ -148,7 +174,7 @@ export function QuestsPanel() {
                           return next;
                         })
                       }
-                      className="flex w-full cursor-pointer items-start gap-2 px-2.5 py-2 text-left text-xs hover:text-white"
+                      className="flex w-full items-start gap-2 px-2.5 py-2 text-left text-xs text-foreground hover:text-brand"
                     >
                       <span
                         className={cn(
@@ -156,7 +182,7 @@ export function QuestsPanel() {
                           q.status === 'done' && 'bg-jade',
                           q.status === 'progress' && 'bg-ochre',
                           q.status === 'failed' && 'bg-cinnabar',
-                          q.status === 'todo' && 'bg-[#6d7684]',
+                          q.status === 'todo' && 'bg-muted-foreground/60',
                         )}
                       />
                       <div className="min-w-0 flex-1">
@@ -168,7 +194,7 @@ export function QuestsPanel() {
                           {q.tracked ? ' · tracked' : ''}
                         </div>
                         {q.status === 'progress' && q.currentStep && !open && (
-                          <div className="mt-0.5 text-[10.5px] leading-snug text-[#b9a77c]">{q.currentStep}</div>
+                          <div className="mt-0.5 text-[10.5px] leading-snug text-brand">{q.currentStep}</div>
                         )}
                       </div>
                       <span
@@ -200,7 +226,7 @@ export function QuestsPanel() {
                                   br.state === 'active' &&
                                     'border-ochre bg-ochre shadow-[0_0_0_3px_rgba(201,164,92,0.18)]',
                                   br.state === 'failed' && 'border-cinnabar bg-cinnabar',
-                                  br.state === 'none' && 'border-[#5b616b] bg-transparent',
+                                  br.state === 'none' && 'border-muted-foreground/50 bg-transparent',
                                 )}
                               />
                               <div className="min-w-0 flex-1">
@@ -240,7 +266,7 @@ export function QuestsPanel() {
                                         focusOnMap(br.mapRegion);
                                       }
                                     }}
-                                    className="cursor-pointer rounded border border-border px-1.5 py-0 text-[10px] leading-4 text-brand hover:border-brand-dim"
+                                    className="rounded border border-border px-1.5 py-0 text-[10px] leading-4 text-brand hover:border-brand-dim"
                                   >
                                     map
                                   </button>
@@ -257,9 +283,9 @@ export function QuestsPanel() {
                                 key={mid}
                                 type="button"
                                 onClick={() => openMissable(mid)}
-                                className="cursor-pointer rounded border border-brand-dim/50 bg-[#18140d] px-2 py-0.5 text-[10px] text-brand hover:border-brand"
+                                className="rounded border border-brand-dim/50 bg-brand-surface px-2 py-0.5 text-[10px] text-brand hover:border-brand"
                               >
-                                Missable: {mid} →
+                                Missable: {missableNameById.get(mid) ?? mid} →
                               </button>
                             ))}
                           </div>

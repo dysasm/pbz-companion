@@ -3,9 +3,10 @@ import { open } from '@tauri-apps/plugin-dialog';
 import type {
   AppInfo,
   AppSettings,
-  AssetStatus,
   CompletionWorldView,
+  GearBatchUpdate,
   GearEntryView,
+  InventoryBatchUpdate,
   InventoryEntryView,
   MissablesView,
   OverviewView,
@@ -13,6 +14,8 @@ import type {
   RawOverviewView,
   SaveMetadata,
   ScanResult,
+  SlotSnapshot,
+  WeaponBatchUpdate,
   WeaponEntryView,
   WriteReport,
 } from './types';
@@ -41,8 +44,6 @@ export async function pickFolder(title = 'Select folder'): Promise<string | null
 
 export const api = {
   getAppInfo: () => invoke<AppInfo>('get_app_info'),
-  getAssetStatus: () => invoke<AssetStatus>('get_asset_status'),
-  reloadAssets: () => invoke<AssetStatus>('reload_assets'),
   getSettings: () => invoke<AppSettings>('get_settings'),
   updateSettings: (patch: Partial<AppSettings>) => invoke<AppSettings>('update_settings', { patch }),
   scanSaves: (extraFolder?: string | null) => invoke<ScanResult>('scan_saves', { extraFolder: extraFolder ?? null }),
@@ -50,9 +51,11 @@ export const api = {
   closeSave: () => invoke<void>('close_save'),
   selectSlot: (slotName: string) => invoke<SaveMetadata>('select_slot', { slotName }),
   getSaveMetadata: () => invoke<SaveMetadata>('get_save_metadata'),
+  undoEdit: () => invoke<SaveMetadata>('undo_edit'),
   discardChanges: () => invoke<SaveMetadata>('discard_changes'),
   createBackup: () => invoke<string>('create_backup'),
   writeSave: () => invoke<WriteReport>('write_save'),
+  getSlotSnapshot: () => invoke<SlotSnapshot>('get_slot_snapshot'),
   getOverview: () => invoke<OverviewView>('get_overview'),
   getCompletionWorld: () => invoke<CompletionWorldView>('get_completion_world'),
   getMissables: () => invoke<MissablesView>('get_missables'),
@@ -68,10 +71,14 @@ export const api = {
   applyMissableFix: (missableId: string) => invoke<SaveMetadata>('apply_missable_fix', { missableId }),
   updateWeapon: (id: string, kind: 'weapon' | 'phantom', level: number, snapSoul: boolean) =>
     invoke<SaveMetadata>('update_weapon', { id, kind, level, snapSoul }),
+  updateWeaponsBatch: (updates: WeaponBatchUpdate[]) => invoke<SaveMetadata>('update_weapons_batch', { updates }),
   updateGear: (id: string, kind: 'accessory' | 'medicine', level: number, maxCharges?: number | null) =>
     invoke<SaveMetadata>('update_gear', { id, kind, level, maxCharges: maxCharges ?? null }),
+  updateGearBatch: (updates: GearBatchUpdate[]) => invoke<SaveMetadata>('update_gear_batch', { updates }),
   setInventoryAmount: (id: string, amount: number) => invoke<SaveMetadata>('set_inventory_amount', { id, amount }),
+  setInventoryBatch: (updates: InventoryBatchUpdate[]) => invoke<SaveMetadata>('set_inventory_batch', { updates }),
   addGlobalTag: (tag: string) => invoke<SaveMetadata>('add_global_tag', { tag }),
   removeGlobalTag: (tag: string) => invoke<SaveMetadata>('remove_global_tag', { tag }),
+  closeRequestCancelled: () => invoke<void>('close_request_cancelled'),
   closeWindow: () => invoke<void>('close_window'),
 };

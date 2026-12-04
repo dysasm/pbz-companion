@@ -9,10 +9,13 @@ import {
   Settings,
   SlidersHorizontal,
   Sun,
+  Undo2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTheme } from '@/components/theme-provider';
 import { Button } from '@/components/ui/button';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { pickSaveFile } from '@/lib/api';
 import { formatEpochMs, formatPbzStamp } from '@/lib/format';
@@ -50,6 +53,7 @@ export function CompanionPanel() {
   const selectSlot = useApp((s) => s.selectSlot);
   const refreshScan = useApp((s) => s.refreshScan);
   const saveNow = useApp((s) => s.saveNow);
+  const undoEdit = useApp((s) => s.undoEdit);
   const discardChanges = useApp((s) => s.discardChanges);
   const backupNow = useApp((s) => s.backupNow);
   const { resolved, setPreference } = useTheme();
@@ -72,12 +76,15 @@ export function CompanionPanel() {
   const activeRegionStats = world?.regions.find((r) => r.mapRegionId === activeMapRegion) ?? null;
   const missingOnMap = activeRegionStats ? Math.max(0, activeRegionStats.total - activeRegionStats.collected) : 0;
 
+  const hasCustomOpenedSave = Boolean(save && !scan.saves.some((s) => s.path === save.path));
+  const saveSelectEnabled = !busy && (scan.saves.length > 0 || Boolean(save));
+
   return (
     <aside className="flex h-full w-[404px] min-w-[380px] shrink-0 flex-col border-r border-border bg-card">
       {/* PBZ Brand Header with signature 刃 mark */}
       <header className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="grid size-10 shrink-0 place-items-center rounded-lg border border-brand-dim bg-[#1b1812] text-[21px] leading-none text-brand">
+          <div className="grid size-10 shrink-0 place-items-center rounded-lg border border-brand-dim bg-brand-surface text-[21px] leading-none text-brand">
             刃
           </div>
           <div className="min-w-0">
@@ -101,15 +108,15 @@ export function CompanionPanel() {
       </header>
 
       {/* Workspace Mode Switcher: Interactive Map vs Full Save Editor */}
-      <div className="grid grid-cols-2 border-b border-border bg-secondary/50 p-1.5 gap-1">
+      <div className="grid grid-cols-2 gap-1 border-b border-border bg-secondary/50 p-1.5">
         <button
           type="button"
           onClick={() => setWorkspaceMode('map')}
           className={cn(
-            'flex cursor-pointer items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors',
+            'flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors',
             workspaceMode === 'map'
-              ? 'border border-brand-dim/70 bg-[#221d12] text-brand'
-              : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
+              ? 'border border-brand-dim/70 bg-brand-soft text-brand'
+              : 'border border-transparent text-muted-foreground hover:bg-secondary hover:text-foreground',
           )}
         >
           <Compass className="size-3.5" />
@@ -120,10 +127,10 @@ export function CompanionPanel() {
           disabled={!save}
           onClick={() => setWorkspaceMode('editor')}
           className={cn(
-            'flex cursor-pointer items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors disabled:opacity-40',
+            'flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors disabled:opacity-40',
             workspaceMode === 'editor'
-              ? 'border border-brand-dim/70 bg-[#221d12] text-brand'
-              : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
+              ? 'border border-brand-dim/70 bg-brand-soft text-brand'
+              : 'border border-transparent text-muted-foreground hover:bg-secondary hover:text-foreground',
           )}
         >
           <SlidersHorizontal className="size-3.5" />
@@ -134,29 +141,30 @@ export function CompanionPanel() {
       {/* Save File & Slot Picker */}
       <section className="space-y-2 border-b border-border px-4 py-3">
         <div className="flex items-center gap-1.5">
-          <select
-            aria-label="Save file"
-            disabled={busy || scan.saves.length === 0}
+          <Select
+            disabled={!saveSelectEnabled}
             value={save?.path ?? ''}
-            onChange={(e) => {
+            onValueChange={(val) => {
+              if (!val || val === save?.path) return;
               if (save?.dirty) {
                 toast.error('Save or discard your changes before switching files.');
                 return;
               }
-              if (e.target.value) void openSave(e.target.value);
+              void openSave(val);
             }}
-            className="h-8 min-w-0 flex-1 rounded-md border border-border bg-secondary px-2 text-xs text-foreground focus:border-brand focus:outline-none"
           >
-            {scan.saves.length === 0 && <option value="">No Steam saves detected</option>}
-            {save && !scan.saves.some((s) => s.path === save.path) && (
-              <option value={save.path}>{save.fileName} (Opened file)</option>
-            )}
-            {scan.saves.map((s) => (
-              <option key={s.path} value={s.path}>
-                {s.kind} · {formatEpochMs(s.modifiedEpochMs)} ({s.folder})
-              </option>
-            ))}
-          </select>
+            <SelectTrigger aria-label="Save file" className="min-w-0 flex-1" title={save?.path ?? undefined}>
+              <SelectValue placeholder="No Steam saves detected" />
+            </SelectTrigger>
+            <SelectContent>
+              {hasCustomOpenedSave && save && <SelectItem value={save.path}>{save.fileName} (Opened file)</SelectItem>}
+              {scan.saves.map((s) => (
+                <SelectItem key={s.path} value={s.path}>
+                  {s.kind} · {formatEpochMs(s.modifiedEpochMs)} ({s.folder})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
 
           <Button
             size="icon-sm"
@@ -179,27 +187,26 @@ export function CompanionPanel() {
         </div>
 
         {save && (
-          <select
-            aria-label="Save slot"
-            disabled={busy}
-            value={save.activeSlot}
-            onChange={(e) => void selectSlot(e.target.value)}
-            className="h-8 w-full rounded-md border border-border bg-secondary px-2 text-xs text-foreground focus:border-brand focus:outline-none"
-          >
-            {save.slots.map((slot) => (
-              <option key={slot.name} value={slot.name} disabled={Boolean(slot.error)}>
-                {slot.name}
-                {slot.isNewest ? ' (Newest)' : ''} · {formatPbzStamp(slot.dateTime)}
-                {slot.dirty ? ' •' : ''}
-              </option>
-            ))}
-          </select>
+          <Select disabled={busy} value={save.activeSlot} onValueChange={(val) => void selectSlot(val)}>
+            <SelectTrigger aria-label="Save slot" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {save.slots.map((slot) => (
+                <SelectItem key={slot.name} value={slot.name} disabled={Boolean(slot.error)}>
+                  {slot.name}
+                  {slot.isNewest ? ' (Newest)' : ''} · {formatPbzStamp(slot.dateTime)}
+                  {slot.dirty ? ' •' : ''}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         )}
 
-        {/* Save status / inline Save-Discard-Backup action bar */}
+        {/* Save status / inline Save-Undo-Discard-Backup action bar */}
         {save ? (
           save.dirty ? (
-            <div className="space-y-2 rounded-lg border border-brand-dim/60 bg-[#1f1b12] px-2.5 py-2">
+            <div className="space-y-2 rounded-lg border border-brand-dim/60 bg-brand-soft px-2.5 py-2">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="font-medium text-brand">
                   {save.pendingChanges} unsaved change{save.pendingChanges === 1 ? '' : 's'} staged
@@ -211,6 +218,18 @@ export function CompanionPanel() {
                   {busy ? <Spinner className="size-3" /> : <Save className="size-3" />}
                   Save (Ctrl+S)
                 </Button>
+                {save.canUndo && (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    disabled={busy}
+                    title={`Undo last edit (Ctrl+Z · ${save.undoDepth} step${save.undoDepth === 1 ? '' : 's'})`}
+                    onClick={() => void undoEdit()}
+                  >
+                    <Undo2 className="size-3" />
+                    Undo
+                  </Button>
+                )}
                 <Button size="xs" variant="outline" disabled={busy} onClick={() => void discardChanges()}>
                   <RotateCcw className="size-3" />
                   Discard
@@ -227,7 +246,7 @@ export function CompanionPanel() {
                 disabled={busy}
                 title="Create a timestamped backup now (Ctrl+B)"
                 onClick={() => void backupNow()}
-                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-foreground/80 hover:bg-background/30 hover:text-brand"
+                className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-foreground/80 hover:bg-background/30 hover:text-brand"
               >
                 <Archive className="size-3" />
                 Backup
@@ -235,9 +254,14 @@ export function CompanionPanel() {
             </div>
           )
         ) : (
-          <div className="rounded-md bg-secondary px-2.5 py-2 text-center text-[11px] text-muted-foreground">
-            Click <b className="text-foreground">Open</b> to load any <span className="font-mono">PBZSaveGame.sav</span>
-            .
+          <div className="flex items-center justify-between gap-2 rounded-md bg-secondary px-2.5 py-2 text-[11px] text-muted-foreground">
+            <span>
+              Open any <span className="font-mono text-foreground">PBZSaveGame.sav</span>
+            </span>
+            <Button size="xs" variant="outline" disabled={busy} onClick={() => void handlePickFile()}>
+              <FolderOpen className="size-3" />
+              Open…
+            </Button>
           </div>
         )}
       </section>
@@ -246,31 +270,31 @@ export function CompanionPanel() {
       {world && (
         <>
           <section className="flex items-center gap-2.5 border-b border-border px-4 py-2.5">
-            <label
-              htmlFor="pbz-map-sel"
-              className="shrink-0 text-[10px] font-medium tracking-[0.1em] text-muted-foreground uppercase"
-            >
+            <span className="shrink-0 text-[10px] font-medium tracking-[0.1em] text-muted-foreground uppercase">
               Map
-            </label>
-            <select
-              id="pbz-map-sel"
+            </span>
+            <Select
               value={activeMapRegion}
-              onChange={(e) => {
-                setActiveMapRegion(e.target.value);
+              onValueChange={(val) => {
+                setActiveMapRegion(val);
                 if (workspaceMode !== 'map') setWorkspaceMode('map');
               }}
-              className="h-8 min-w-0 flex-1 cursor-pointer rounded-md border border-border bg-secondary px-2 text-xs text-foreground hover:border-brand-dim focus:border-brand focus:outline-none"
             >
-              {world.mapRegions.map((mr) => {
-                const st = world.regions.find((r) => r.id === mr.completionRegionId);
-                const miss = st ? Math.max(0, st.total - st.collected) : 0;
-                return (
-                  <option key={mr.id} value={mr.id}>
-                    {mr.name} — {miss === 0 ? '100%' : `${miss} missing`}
-                  </option>
-                );
-              })}
-            </select>
+              <SelectTrigger aria-label="Map region" className="min-w-0 flex-1">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {world.mapRegions.map((mr) => {
+                  const st = world.regions.find((r) => r.id === mr.completionRegionId);
+                  const miss = st ? Math.max(0, st.total - st.collected) : 0;
+                  return (
+                    <SelectItem key={mr.id} value={mr.id}>
+                      {mr.name} — {miss === 0 ? '100%' : `${miss} missing`}
+                    </SelectItem>
+                  );
+                })}
+              </SelectContent>
+            </Select>
           </section>
 
           <section className="border-b border-border px-4 py-2.5">
@@ -295,7 +319,7 @@ export function CompanionPanel() {
                     <button
                       type="button"
                       onClick={() => setPanelTab('chronicle')}
-                      className="numeric cursor-pointer rounded-full border border-cinnabar/50 bg-bad-soft px-2 py-0.5 text-[10.5px] text-cinnabar"
+                      className="numeric rounded-full border border-cinnabar/50 bg-bad-soft px-2 py-0.5 text-[10.5px] text-cinnabar"
                     >
                       {overview.counts.missablesMissed} missed
                     </button>
@@ -308,16 +332,18 @@ export function CompanionPanel() {
       )}
 
       {/* PBZ Panel Tabs (gold bottom bar) */}
-      <nav className="flex border-b border-border">
+      <nav className="flex border-b border-border" aria-label="Companion panels">
         {TABS.map((t) => {
           const active = panelTab === t.id;
           return (
             <button
               key={t.id}
               type="button"
+              role="tab"
+              aria-selected={active}
               onClick={() => setPanelTab(t.id)}
               className={cn(
-                'flex-1 cursor-pointer border-b-2 py-2.5 text-xs font-medium transition-colors',
+                'flex-1 border-b-2 py-2.5 text-xs font-medium transition-colors',
                 active ? 'border-brand text-brand' : 'border-transparent text-muted-foreground hover:text-foreground',
               )}
             >
@@ -328,15 +354,17 @@ export function CompanionPanel() {
       </nav>
 
       {/* Active Tab Body */}
-      <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-3 py-3 pb-8">
-        {panelTab === 'completion' && <CompletionPanel />}
-        {panelTab === 'chronicle' && <ChroniclePanel />}
-        {panelTab === 'quests' && <QuestsPanel />}
-        {panelTab === 'layers' && <LayersPanel />}
-      </div>
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="px-3 py-3 pb-8">
+          {panelTab === 'completion' && <CompletionPanel />}
+          {panelTab === 'chronicle' && <ChroniclePanel />}
+          {panelTab === 'quests' && <QuestsPanel />}
+          {panelTab === 'layers' && <LayersPanel />}
+        </div>
+      </ScrollArea>
 
       {/* Subtle footer */}
-      <footer className="border-t border-border bg-[#101318] px-4 py-2 text-[10px] leading-relaxed text-muted-foreground/75">
+      <footer className="border-t border-border bg-surface-subtle px-4 py-2 text-[10px] leading-relaxed text-muted-foreground">
         Offline PBZS v3 engine · Auto-backups before every write · Nothing uploaded.
       </footer>
     </aside>

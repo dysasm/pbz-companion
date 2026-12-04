@@ -1,5 +1,6 @@
 import { CheckCircle2, ChevronDown, ChevronRight, LocateFixed } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { SearchField } from '@/components/fields';
 import { categoryIconUrl } from '@/components/game-assets';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -9,6 +10,7 @@ import { cn } from '@/lib/utils';
 export function CompletionPanel() {
   const world = useApp((s) => s.world);
   const pending = useApp((s) => s.pending);
+  const showIds = useApp((s) => s.settings.showInternalIds);
   const activeMapRegion = useApp((s) => s.activeMapRegion);
   const setActiveMapRegion = useApp((s) => s.setActiveMapRegion);
   const focusOnMap = useApp((s) => s.focusOnMap);
@@ -16,6 +18,8 @@ export function CompletionPanel() {
 
   const [openCats, setOpenCats] = useState<Set<string>>(() => new Set(['challenge', 'bell', 'weapon', 'accessory']));
   const [showDone, setShowDone] = useState(false);
+  const [showExtra, setShowExtra] = useState(false);
+  const [query, setQuery] = useState('');
 
   const activeRegion = useMemo(() => {
     if (!world) return null;
@@ -24,8 +28,9 @@ export function CompletionPanel() {
 
   const categories = useMemo(() => {
     if (!world || !activeRegion) return [];
+    const needle = query.trim().toLowerCase();
     return world.categories
-      .filter((c) => !c.extra)
+      .filter((c) => showExtra || !c.extra)
       .map((cat) => {
         const seen = new Set<string>();
         const list = world.entries.filter((e) => {
@@ -35,11 +40,34 @@ export function CompletionPanel() {
             if (seen.has(k)) return false;
             seen.add(k);
           }
-          return true;
+          if (!needle) return true;
+          return (
+            e.name.toLowerCase().includes(needle) ||
+            e.subMapName.toLowerCase().includes(needle) ||
+            e.key.toLowerCase().includes(needle) ||
+            (e.how?.toLowerCase().includes(needle) ?? false)
+          );
         });
         const cur = list.filter((e) => e.status === 'done').length;
         return { cat, list, cur, tot: list.length };
-      });
+      })
+      .filter((g) => !needle || g.tot > 0);
+  }, [activeRegion, query, showExtra, world]);
+
+  const allRegionMissingKeys = useMemo(() => {
+    if (!world || !activeRegion) return [];
+    const seen = new Set<string>();
+    const keys: string[] = [];
+    for (const e of world.entries) {
+      if (e.region !== activeRegion.id || e.extra || e.status === 'done') continue;
+      if (['bell', 'weapon', 'accessory'].includes(e.cat)) {
+        const dk = `${e.cat}:${e.itemId ?? ''}`;
+        if (seen.has(dk)) continue;
+        seen.add(dk);
+      }
+      keys.push(e.key);
+    }
+    return keys;
   }, [activeRegion, world]);
 
   if (!world || !activeRegion) {
@@ -47,6 +75,7 @@ export function CompletionPanel() {
   }
 
   const busy = pending !== null;
+  const searching = query.trim().length > 0;
 
   function toggleCat(id: string) {
     setOpenCats((prev) => {
@@ -72,9 +101,9 @@ export function CompletionPanel() {
                 if (r.mapRegionId) setActiveMapRegion(r.mapRegionId);
               }}
               className={cn(
-                'cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] transition-colors',
+                'rounded-full border px-2.5 py-0.5 text-[11px] transition-colors',
                 on
-                  ? 'border-brand bg-secondary text-foreground'
+                  ? 'border-brand bg-brand-soft text-foreground'
                   : 'border-border bg-secondary/70 text-muted-foreground hover:border-brand-dim hover:text-foreground',
               )}
             >
@@ -98,14 +127,38 @@ export function CompletionPanel() {
         </div>
       </div>
 
+      {/* Search entries in this region */}
+      <SearchField value={query} onChange={setQuery} placeholder={`Filter ${activeRegion.name} entries…`} />
+
+      {allRegionMissingKeys.length > 1 && !searching && (
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={busy}
+          className="w-full"
+          onClick={() =>
+            void markCompletionEntries(
+              allRegionMissingKeys,
+              `Marked all ${allRegionMissingKeys.length} missing entries in ${activeRegion.name}`,
+            )
+          }
+        >
+          <CheckCircle2 />
+          Mark all {allRegionMissingKeys.length} missing in {activeRegion.name}
+        </Button>
+      )}
+
       {/* Category cards with 3px progress bars & game ink icons */}
       <div className="space-y-1.5">
+        {categories.length === 0 && (
+          <div className="px-2 py-3 text-center text-xs text-muted-foreground">No entries match "{query.trim()}".</div>
+        )}
         {categories.map(({ cat, list, cur, tot }) => {
           const full = tot > 0 && cur === tot;
-          const open = openCats.has(cat.id);
+          const open = searching || openCats.has(cat.id);
           const pct = tot > 0 ? Math.round((cur / tot) * 100) : 100;
-          const icon = categoryIconUrl(cat.id, false);
-          const visible = showDone ? list : list.filter((e) => e.status !== 'done');
+          const icon = categoryIconUrl(cat.id, cat.extra);
+          const visible = showDone || searching ? list : list.filter((e) => e.status !== 'done');
           const missingKeys = list.filter((e) => e.status !== 'done').map((e) => e.key);
 
           return (
@@ -119,13 +172,13 @@ export function CompletionPanel() {
               <button
                 type="button"
                 onClick={() => toggleCat(cat.id)}
-                className="grid w-full cursor-pointer grid-cols-[24px_1fr_auto] grid-rows-[auto_3px] items-center gap-x-2.5 gap-y-1.5 px-2.5 py-2 text-left hover:bg-accent/40"
+                className="grid w-full grid-cols-[24px_1fr_auto] grid-rows-[auto_3px] items-center gap-x-2.5 gap-y-1.5 px-2.5 py-2 text-left hover:bg-accent/40"
               >
                 {icon ? (
                   <img
                     src={icon}
                     alt=""
-                    className="row-span-2 size-6 object-contain drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]"
+                    className="row-span-2 size-6 object-contain drop-shadow-[0_1px_1px_rgba(0,0,0,0.45)]"
                   />
                 ) : (
                   <span className="row-span-2 size-6" />
@@ -169,6 +222,9 @@ export function CompletionPanel() {
                               <div className={cn('text-xs leading-snug', done && 'text-muted-foreground line-through')}>
                                 {entry.name}
                               </div>
+                              {showIds && (
+                                <div className="truncate font-mono text-[9.5px] text-muted-foreground">{entry.key}</div>
+                              )}
                               <div
                                 className={cn(
                                   'mt-0.5 text-[10px]',
@@ -192,7 +248,7 @@ export function CompletionPanel() {
                                 onClick={() =>
                                   void markCompletionEntries([entry.key], `Marked ${entry.name} as collected`)
                                 }
-                                className="flex size-6.5 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:border-jade hover:text-jade disabled:opacity-40"
+                                className="flex size-6.5 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:border-jade hover:text-jade disabled:opacity-40"
                               >
                                 <CheckCircle2 className="size-3.5" />
                               </button>
@@ -205,7 +261,7 @@ export function CompletionPanel() {
                                 onClick={() => {
                                   if (entry.mapRegion) focusOnMap(entry.mapRegion, entry.key);
                                 }}
-                                className="flex size-6.5 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border text-brand transition-colors hover:border-brand"
+                                className="flex size-6.5 shrink-0 items-center justify-center rounded-md border border-border text-brand transition-colors hover:border-brand"
                               >
                                 <LocateFixed className="size-3.5" />
                               </button>
@@ -242,12 +298,20 @@ export function CompletionPanel() {
         })}
       </div>
 
-      {/* Show collected toggle */}
-      <div className="flex items-center justify-between rounded-lg border border-border/70 bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
-        <label htmlFor="comp-show-done" className="cursor-pointer">
-          Show collected entries in lists
-        </label>
-        <Switch id="comp-show-done" checked={showDone} onCheckedChange={setShowDone} />
+      {/* Display toggles */}
+      <div className="space-y-1.5 rounded-lg border border-border/70 bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor="comp-show-done" className="cursor-pointer">
+            Show collected entries in lists
+          </label>
+          <Switch id="comp-show-done" checked={showDone} onCheckedChange={setShowDone} />
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor="comp-show-extra" className="cursor-pointer">
+            Include Keys &amp; Treasures
+          </label>
+          <Switch id="comp-show-extra" checked={showExtra} onCheckedChange={setShowExtra} />
+        </div>
       </div>
     </div>
   );

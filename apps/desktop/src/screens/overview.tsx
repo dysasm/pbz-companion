@@ -13,12 +13,12 @@ import {
   Swords,
   Trophy,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { NumberField } from '@/components/fields';
 import { PageHeader, Panel, StatTile } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { DIFFICULTIES, difficultyLabel, formatNumber, formatPbzStamp, formatPlayTime } from '@/lib/format';
 import { useApp } from '@/lib/store';
@@ -32,28 +32,11 @@ export function OverviewScreen() {
   const setPanelTab = useApp((s) => s.setPanelTab);
   const focusOnMap = useApp((s) => s.focusOnMap);
 
-  const [dustDraft, setDustDraft] = useState('');
-  const [shadowDraft, setShadowDraft] = useState('');
-  const [daysDraft, setDaysDraft] = useState('');
-
-  useEffect(() => {
-    if (!overview) return;
-    setDustDraft(String(overview.dust));
-    setShadowDraft(String(overview.spiritShadow));
-    setDaysDraft(String(overview.remainingDays));
-  }, [overview]);
-
   if (!overview) {
     return <div className="h-44 animate-pulse rounded-xl border bg-card/40" />;
   }
 
   const busy = pending !== null;
-
-  function commitNumber(field: string, draft: string, current: number) {
-    const parsed = Number.parseInt(draft.replace(/,/g, '').trim(), 10);
-    if (Number.isNaN(parsed) || parsed === current) return;
-    void setPlayerResource(field, parsed);
-  }
 
   return (
     <div className="space-y-6">
@@ -62,7 +45,7 @@ export function OverviewScreen() {
           <span className="flex flex-wrap items-center gap-2.5">
             {overview.slotName}
             <Badge variant="outline" className="font-mono text-xs">
-              NG+{overview.cycleCount}
+              {overview.cycleCount > 0 ? `NG+${overview.cycleCount}` : 'First Playthrough'}
             </Badge>
             <Badge variant="secondary">{difficultyLabel(overview.difficulty)}</Badge>
             {overview.finishedGame && <Badge variant="ok">Story Cleared</Badge>}
@@ -146,7 +129,7 @@ export function OverviewScreen() {
                   if (reg.mapRegionId) focusOnMap(reg.mapRegionId);
                   else setWorkspaceMode('map');
                 }}
-                className="group flex cursor-pointer flex-col gap-2 rounded-lg border bg-background/40 p-3 text-left transition-colors hover:border-brand/50 hover:bg-accent/40"
+                className="group flex flex-col gap-2 rounded-lg border bg-background/40 p-3 text-left transition-colors hover:border-brand/50 hover:bg-accent/40"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate text-xs font-medium group-hover:text-brand">{reg.name}</span>
@@ -180,19 +163,15 @@ export function OverviewScreen() {
                   >
                     <Coins className="size-3 text-brand" /> Dust
                   </label>
-                  <Input
+                  <NumberField
                     id="res-dust"
-                    type="number"
+                    ariaLabel="Dust"
                     min={0}
-                    max={999999999}
+                    max={999_999_999}
                     disabled={busy}
-                    value={dustDraft}
-                    onChange={(e) => setDustDraft(e.target.value)}
-                    onBlur={() => commitNumber('Dust', dustDraft, overview.dust)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') commitNumber('Dust', dustDraft, overview.dust);
-                    }}
-                    className="numeric font-mono"
+                    value={overview.dust}
+                    onCommit={(val) => setPlayerResource('Dust', val)}
+                    className="w-full"
                   />
                 </div>
 
@@ -203,19 +182,15 @@ export function OverviewScreen() {
                   >
                     <Flame className="size-3 text-brand" /> Spirit Shadow
                   </label>
-                  <Input
+                  <NumberField
                     id="res-shadow"
-                    type="number"
+                    ariaLabel="Spirit Shadow"
                     min={0}
-                    max={999999999}
+                    max={999_999_999}
                     disabled={busy}
-                    value={shadowDraft}
-                    onChange={(e) => setShadowDraft(e.target.value)}
-                    onBlur={() => commitNumber('SpiritShadow', shadowDraft, overview.spiritShadow)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') commitNumber('SpiritShadow', shadowDraft, overview.spiritShadow);
-                    }}
-                    className="numeric font-mono"
+                    value={overview.spiritShadow}
+                    onCommit={(val) => setPlayerResource('SpiritShadow', val)}
+                    className="w-full"
                   />
                 </div>
 
@@ -226,19 +201,15 @@ export function OverviewScreen() {
                   >
                     <Hourglass className="size-3 text-brand" /> Days Left
                   </label>
-                  <Input
+                  <NumberField
                     id="res-days"
-                    type="number"
+                    ariaLabel="Days Left"
                     min={0}
                     max={999}
                     disabled={busy}
-                    value={daysDraft}
-                    onChange={(e) => setDaysDraft(e.target.value)}
-                    onBlur={() => commitNumber('RemainingDays', daysDraft, overview.remainingDays)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') commitNumber('RemainingDays', daysDraft, overview.remainingDays);
-                    }}
-                    className="numeric font-mono"
+                    value={overview.remainingDays}
+                    onCommit={(val) => setPlayerResource('RemainingDays', val)}
+                    className="w-full"
                   />
                 </div>
               </div>
@@ -248,27 +219,33 @@ export function OverviewScreen() {
                   <div className="text-xs font-medium">Difficulty</div>
                   <div className="text-[11px] text-muted-foreground">PBZGameSystem.DifficultModeByte</div>
                 </div>
-                <select
-                  aria-label="Difficulty"
+                <Select
                   disabled={busy}
-                  value={overview.difficulty}
-                  onChange={(e) => void setGameOption('DifficultModeByte', Number(e.target.value))}
-                  className="h-8 rounded-md border border-input bg-background px-2.5 text-xs dark:bg-input/30"
+                  value={String(overview.difficulty)}
+                  onValueChange={(val) => void setGameOption('DifficultModeByte', Number(val))}
                 >
-                  {DIFFICULTIES.map((d) => (
-                    <option key={d.value} value={d.value}>
-                      {d.label}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger aria-label="Difficulty" className="w-40">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {DIFFICULTIES.map((d) => (
+                      <SelectItem key={d.value} value={String(d.value)}>
+                        {d.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="flex items-center justify-between gap-3 rounded-lg border bg-background/40 p-3">
                 <div>
-                  <div className="text-xs font-medium">Nightmare Mode Unlocked</div>
+                  <label htmlFor="opt-nightmare" className="cursor-pointer text-xs font-medium">
+                    Nightmare Mode Unlocked
+                  </label>
                   <div className="text-[11px] text-muted-foreground">Allows selecting Nightmare difficulty</div>
                 </div>
                 <Switch
+                  id="opt-nightmare"
                   disabled={busy}
                   checked={overview.canSelectNightmare}
                   onCheckedChange={(checked) => void setGameOption('bCanSelectNightMare', checked)}
@@ -306,6 +283,12 @@ export function OverviewScreen() {
 }
 
 function LoadoutRow({ icon, label, items }: { icon: React.ReactNode; label: string; items: string[] }) {
+  const seen = new Map<string, number>();
+  const keyed = items.map((name) => {
+    const count = (seen.get(name) ?? 0) + 1;
+    seen.set(name, count);
+    return { key: count === 1 ? name : `${name}#${count}`, name };
+  });
   return (
     <div className="flex items-start justify-between gap-3">
       <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground [&_svg]:size-3.5">
@@ -313,10 +296,10 @@ function LoadoutRow({ icon, label, items }: { icon: React.ReactNode; label: stri
         {label}
       </span>
       <div className="flex flex-wrap justify-end gap-1">
-        {items.length > 0 ? (
-          items.map((name) => (
-            <Badge key={name} variant="secondary" className="text-[11px]">
-              {name}
+        {keyed.length > 0 ? (
+          keyed.map((entry) => (
+            <Badge key={entry.key} variant="secondary" className="text-[11px]">
+              {entry.name}
             </Badge>
           ))
         ) : (

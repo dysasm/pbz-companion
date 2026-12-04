@@ -3,6 +3,8 @@
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
 
+@source not "../dist-preview";
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
@@ -12,6 +14,10 @@
   --color-brand: var(--brand);
   --color-brand-dim: var(--brand-dim);
   --color-brand-foreground: var(--brand-foreground);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-surface: var(--brand-surface);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-canvas-bg: var(--canvas-bg);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -55,6 +61,13 @@
   --brand: #d9b96a;
   --brand-dim: #8a7440;
   --brand-foreground: #17130a;
+  --brand-soft: #221d12;
+  --brand-surface: #1b1812;
+  --surface-subtle: #101318;
+  --canvas-bg: #0a0c0e;
+  --scrollbar-thumb: #333842;
+  --scrollbar-thumb-hover: #4a5160;
+
   --background: #0d0f12;
   --foreground: #e8e4da;
   --card: #14171c;
@@ -91,41 +104,48 @@
   --bad-strong: #eb8470;
 }
 
-/* Optional warm parchment light mode */
+/* Warm parchment light mode */
 .light {
-  --brand: #9a7428;
-  --brand-dim: #b99952;
+  --brand: #8e6920;
+  --brand-dim: #b4924c;
   --brand-foreground: #fcfaf5;
+  --brand-soft: #f2e8cf;
+  --brand-surface: #efe5ca;
+  --surface-subtle: #ece7dc;
+  --canvas-bg: #14171c;
+  --scrollbar-thumb: #c4bdb0;
+  --scrollbar-thumb-hover: #a79f90;
+
   --background: #f4f1ea;
   --foreground: #1a1c20;
   --card: #fbf9f4;
   --card-foreground: #1a1c20;
   --popover: #ffffff;
   --popover-foreground: #1a1c20;
-  --primary: #9a7428;
+  --primary: #8e6920;
   --primary-foreground: #fcfaf5;
   --secondary: #ebe6db;
   --secondary-foreground: #1a1c20;
   --muted: #ebe6db;
-  --muted-foreground: #616670;
+  --muted-foreground: #5c616b;
   --accent: #e5dfd2;
   --accent-foreground: #1a1c20;
   --destructive: #b8422c;
   --border: #dad4c7;
   --input: #d2cbbd;
-  --ring: #9a7428;
+  --ring: #8e6920;
   --sidebar: #f7f4ed;
 
-  --jade: #3c7550;
-  --ochre: #9f7522;
+  --jade: #2f6c47;
+  --ochre: #8f671a;
   --cinnabar: #b8422c;
 
-  --ok: #3c7550;
+  --ok: #2f6c47;
   --ok-soft: #e2f1e7;
-  --ok-strong: #2d5d3e;
-  --warn: #9f7522;
+  --ok-strong: #245738;
+  --warn: #8f671a;
   --warn-soft: #f6edd8;
-  --warn-strong: #7e5a14;
+  --warn-strong: #735111;
   --bad: #b8422c;
   --bad-soft: #fae4df;
   --bad-strong: #96301d;
@@ -150,12 +170,27 @@
   ::selection {
     background: color-mix(in srgb, var(--brand) 30%, transparent);
   }
+  /* Pointer affordance on enabled interactive controls. */
+  button:not(:disabled, [aria-disabled="true"], [data-disabled]),
+  [role="button"]:not(:disabled, [aria-disabled="true"], [data-disabled]),
+  [role="tab"]:not(:disabled, [aria-disabled="true"], [data-disabled]),
+  [role="switch"]:not(:disabled, [aria-disabled="true"], [data-disabled]),
+  [role="checkbox"]:not(:disabled, [aria-disabled="true"], [data-disabled]),
+  [role="radio"]:not(:disabled, [aria-disabled="true"], [data-disabled]),
+  [role="option"]:not([aria-disabled="true"], [data-disabled]),
+  [role="menuitem"]:not([aria-disabled="true"], [data-disabled]),
+  [role="menuitemcheckbox"]:not([aria-disabled="true"], [data-disabled]),
+  [role="menuitemradio"]:not([aria-disabled="true"], [data-disabled]),
+  select:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
 }
 
 @layer components {
   .scroll-thin {
     scrollbar-width: thin;
-    scrollbar-color: #363c46 transparent;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
   }
   .scroll-thin::-webkit-scrollbar {
     width: 7px;
@@ -166,10 +201,10 @@
   }
   .scroll-thin::-webkit-scrollbar-thumb {
     border-radius: 9999px;
-    background: #333842;
+    background: var(--scrollbar-thumb);
   }
   .scroll-thin::-webkit-scrollbar-thumb:hover {
-    background: #4a5160;
+    background: var(--scrollbar-thumb-hover);
   }
   .numeric {
     font-variant-numeric: tabular-nums;
