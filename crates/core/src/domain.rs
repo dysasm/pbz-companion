@@ -692,6 +692,41 @@ pub struct RawOverviewView {
     pub global_tags: Vec<String>,
 }
 
+/// Combined active-slot views built from a single `SaveIndex` pass.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SlotSnapshot {
+    pub overview: OverviewView,
+    pub world: CompletionWorldView,
+    pub missables: MissablesView,
+    pub quests: QuestsView,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WeaponBatchUpdate {
+    pub id: String,
+    pub kind: String,
+    pub level: i64,
+    pub snap_soul: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GearBatchUpdate {
+    pub id: String,
+    pub kind: String,
+    pub level: i64,
+    pub max_charges: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InventoryBatchUpdate {
+    pub id: String,
+    pub amount: i64,
+}
+
 /* ==================== QUERIES ==================== */
 
 fn compute_region_stats(
@@ -743,20 +778,69 @@ fn compute_region_stats(
     (regions, overall_cur, overall_tot)
 }
 
+pub fn get_slot_snapshot(session: &SaveSession, cat: &Catalog) -> Result<SlotSnapshot> {
+    let json = session.active_json()?;
+    let idx = SaveIndex::build(json);
+    let quests = quests_from_index(&idx, cat);
+    let missables = missables_from_index(&idx, cat);
+    let world = completion_world_from_index(&idx, cat);
+    let overview = overview_from_index(
+        session.active_slot_name(),
+        json,
+        &idx,
+        cat,
+        &quests,
+        &missables,
+        world.regions.clone(),
+        world.overall_collected,
+        world.overall_total,
+    );
+    Ok(SlotSnapshot {
+        overview,
+        world,
+        missables,
+        quests,
+    })
+}
+
 pub fn get_overview(session: &SaveSession, cat: &Catalog) -> Result<OverviewView> {
     let json = session.active_json()?;
     let idx = SaveIndex::build(json);
+    let (regions, overall_collected, overall_total) = compute_region_stats(cat, &idx);
+    let quests = quests_from_index(&idx, cat);
+    let missables = missables_from_index(&idx, cat);
+    Ok(overview_from_index(
+        session.active_slot_name(),
+        json,
+        &idx,
+        cat,
+        &quests,
+        &missables,
+        regions,
+        overall_collected,
+        overall_total,
+    ))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn overview_from_index(
+    slot_name: &str,
+    json: &Value,
+    idx: &SaveIndex<'_>,
+    cat: &Catalog,
+    quests: &QuestsView,
+    missables: &MissablesView,
+    regions: Vec<RegionCompletionSummary>,
+    overall_collected: usize,
+    overall_total: usize,
+) -> OverviewView {
     let gs = json.get("PBZGameSystem");
     let player = json.get("Player");
     let inv = json.get("Inventory");
 
-    let (regions, overall_collected, overall_total) = compute_region_stats(cat, &idx);
     let overall_percent = (overall_collected * 100)
         .checked_div(overall_total)
         .unwrap_or(0) as u32;
-
-    let quests = get_quests(session, cat)?;
-    let missables = get_missables(session, cat)?;
 
     let read_str_list = |obj: Option<&Value>, key: &str| -> Vec<String> {
         obj.and_then(|o| o.get(key))
@@ -773,8 +857,8 @@ pub fn get_overview(session: &SaveSession, cat: &Catalog) -> Result<OverviewView
 
     let cat_count = |category: &str| cat.items.iter().filter(|i| i.category == category).count();
 
-    Ok(OverviewView {
-        slot_name: session.active_slot_name().to_string(),
+    OverviewView {
+        slot_name: slot_name.to_string(),
         date_time: gs
             .and_then(|g| g.get("DateTimeString"))
             .and_then(Value::as_str)
@@ -884,13 +968,17 @@ pub fn get_overview(session: &SaveSession, cat: &Catalog) -> Result<OverviewView
                 .map_or(0, serde_json::Map::len),
             global_tags: idx.global_tags.len(),
         },
-    })
+    }
 }
 
 pub fn get_completion_world(session: &SaveSession, cat: &Catalog) -> Result<CompletionWorldView> {
     let json = session.active_json()?;
     let idx = SaveIndex::build(json);
-    let (regions, overall_collected, overall_total) = compute_region_stats(cat, &idx);
+    Ok(completion_world_from_index(&idx, cat))
+}
+
+fn completion_world_from_index(idx: &SaveIndex<'_>, cat: &Catalog) -> CompletionWorldView {
+    let (regions, overall_collected, overall_total) = compute_region_stats(cat, idx);
     let overall_percent = (overall_collected * 100)
         .checked_div(overall_total)
         .unwrap_or(0) as u32;
@@ -985,7 +1073,7 @@ pub fn get_completion_world(session: &SaveSession, cat: &Catalog) -> Result<Comp
         }
     }
 
-    Ok(CompletionWorldView {
+    CompletionWorldView {
         overall_percent,
         overall_collected,
         overall_total,
@@ -993,13 +1081,16 @@ pub fn get_completion_world(session: &SaveSession, cat: &Catalog) -> Result<Comp
         map_regions,
         categories,
         entries,
-    })
+    }
 }
 
 pub fn get_missables(session: &SaveSession, cat: &Catalog) -> Result<MissablesView> {
     let json = session.active_json()?;
     let idx = SaveIndex::build(json);
+    Ok(missables_from_index(&idx, cat))
+}
 
+fn missables_from_index(idx: &SaveIndex<'_>, cat: &Catalog) -> MissablesView {
     let ponr_map: HashMap<&str, &PointOfNoReturn> = cat
         .missables
         .points_of_no_return
@@ -1109,16 +1200,19 @@ pub fn get_missables(session: &SaveSession, cat: &Catalog) -> Result<MissablesVi
         })
         .collect();
 
-    Ok(MissablesView {
+    MissablesView {
         points_of_no_return,
         missables,
-    })
+    }
 }
 
 pub fn get_quests(session: &SaveSession, cat: &Catalog) -> Result<QuestsView> {
     let json = session.active_json()?;
     let idx = SaveIndex::build(json);
+    Ok(quests_from_index(&idx, cat))
+}
 
+fn quests_from_index(idx: &SaveIndex<'_>, cat: &Catalog) -> QuestsView {
     let cat_names: HashMap<&str, &str> = cat
         .quests
         .categories
@@ -1288,13 +1382,13 @@ pub fn get_quests(session: &SaveSession, cat: &Catalog) -> Result<QuestsView> {
         });
     }
 
-    Ok(QuestsView {
+    QuestsView {
         done: done_cnt,
         in_progress: prog_cnt,
         not_started: todo_cnt,
         failed: fail_cnt,
         quests,
-    })
+    }
 }
 
 pub fn get_weapons(session: &SaveSession, cat: &Catalog) -> Result<Vec<WeaponEntryView>> {
@@ -1384,6 +1478,48 @@ pub fn get_weapons(session: &SaveSession, cat: &Catalog) -> Result<Vec<WeaponEnt
             acquired_cycle,
             save_key,
         });
+    }
+
+    // Also include save-only weapons and Phantom Edges not present in the bundled catalog.
+    for (table, kind, level_field, eq_set) in [
+        ("MainWeaponInfos", "weapon", "WeaponLevel", &eq_main),
+        (
+            "ShaChiWeaponInfo",
+            "phantom",
+            "ShaChiWeaponLevel",
+            &eq_shachi,
+        ),
+    ] {
+        if let Some(map) = idx
+            .inv_root
+            .and_then(|i| i.get(table))
+            .and_then(Value::as_object)
+        {
+            for (k, v) in map {
+                let lower = k.to_lowercase();
+                if seen.insert(lower.clone()) {
+                    let level = v.get(level_field).and_then(Value::as_i64).unwrap_or(0);
+                    let snap_soul = v.get("AlreadySnapSoul").is_some_and(|val| {
+                        val.as_bool().unwrap_or(false) || val.as_i64().unwrap_or(0) > 0
+                    });
+                    let acquired_cycle =
+                        v.get("AcquiredCycle").and_then(Value::as_i64).unwrap_or(0);
+                    out.push(WeaponEntryView {
+                        id: k.clone(),
+                        name: cat.item_display_name(k),
+                        name_zh: String::new(),
+                        description: String::new(),
+                        kind: kind.to_string(),
+                        owned: true,
+                        equipped: eq_set.contains(&lower),
+                        level,
+                        snap_soul,
+                        acquired_cycle,
+                        save_key: k.clone(),
+                    });
+                }
+            }
+        }
     }
 
     out.sort_by(|a, b| {
@@ -1482,6 +1618,43 @@ pub fn get_gear(session: &SaveSession, cat: &Catalog) -> Result<Vec<GearEntryVie
             acquired_cycle,
             save_key,
         });
+    }
+
+    // Also include save-only accessories and medicines not present in the bundled catalog.
+    for (table, kind) in [
+        ("AccessoryInfos", "accessory"),
+        ("MedicineInfos", "medicine"),
+    ] {
+        if let Some(map) = idx
+            .inv_root
+            .and_then(|i| i.get(table))
+            .and_then(Value::as_object)
+        {
+            for (k, v) in map {
+                let lower = k.to_lowercase();
+                if seen.insert(lower.clone()) {
+                    let equipped = if kind == "accessory" {
+                        eq_acc.contains(&lower)
+                    } else {
+                        lower == top_med || lower == bot_med
+                    };
+                    out.push(GearEntryView {
+                        id: k.clone(),
+                        name: cat.item_display_name(k),
+                        name_zh: String::new(),
+                        description: String::new(),
+                        kind: kind.to_string(),
+                        owned: true,
+                        equipped,
+                        level: v.get("CurrentLevel").and_then(Value::as_i64).unwrap_or(0),
+                        current_charges: v.get("CurrentTime").and_then(Value::as_i64).unwrap_or(0),
+                        max_charges: v.get("MaxTime").and_then(Value::as_i64).unwrap_or(0),
+                        acquired_cycle: v.get("AcquiredCycle").and_then(Value::as_i64).unwrap_or(0),
+                        save_key: k.clone(),
+                    });
+                }
+            }
+        }
     }
 
     out.sort_by(|a, b| {
@@ -1687,125 +1860,150 @@ pub fn mark_completion_entries(
     cat: &Catalog,
     keys: &[String],
 ) -> Result<usize> {
-    let json = session.active_json()?.clone();
-    let idx = SaveIndex::build(&json);
     let ts = now_pbz_timestamp();
-    let mut ops = Vec::new();
-    let mut added_bells = idx.bells.clone();
-    let mut added_tags = idx.global_tags.clone();
-    let mut count = 0usize;
+    let (ops, count) = {
+        let json = session.active_json()?;
+        let idx = SaveIndex::build(json);
+        let mut ops = Vec::new();
+        let mut added_bells = idx.bells.clone();
+        let mut added_tags = idx.global_tags.clone();
+        let mut added_mobs = idx.mob_domains.clone();
+        let mut added_inv: HashSet<(String, String)> = HashSet::new();
+        let mut count = 0usize;
 
-    for key in keys {
-        let Some(entry) = cat.entry(key) else {
-            continue;
-        };
-        let status = idx.entry_status(entry);
-        if status == "done" {
-            continue;
-        }
-        let before = ops.len();
-        match entry.cat.as_str() {
-            "bell" => {
-                if let Some(id) = &entry.id
-                    && added_bells.insert(id.to_lowercase())
-                {
-                    ops.push(PatchOp::Push {
-                        path: vec!["BellManager".into(), "ActivateBellIDs".into()],
-                        val_json: serde_json::to_string(id)?,
-                    });
-                }
+        for key in keys {
+            let Some(entry) = cat.entry(key) else {
+                continue;
+            };
+            let status = idx.entry_status(entry);
+            if status == "done" {
+                continue;
             }
-            "weapon" | "accessory" | "flower" => {
-                if let (Some(table), Some(id)) = (table_of_arr(&entry.arr), entry.id.as_deref()) {
-                    if status == "oldcycle"
-                        && let Some((existing_key, _)) = idx.inv_entry(table, id)
+            let before = ops.len();
+            match entry.cat.as_str() {
+                "bell" => {
+                    if let Some(id) = &entry.id
+                        && added_bells.insert(id.to_lowercase())
                     {
-                        ops.push(PatchOp::Set {
-                            path: vec!["Inventory".into(), table.into(), existing_key.to_string()],
-                            key: "AcquiredCycle".into(),
-                            val_json: idx.cycle.to_string(),
-                        });
-                    } else {
-                        let rec = default_item_record(table, &ts, idx.cycle);
-                        ops.push(PatchOp::Set {
-                            path: vec!["Inventory".into(), table.into()],
-                            key: id.to_string(),
-                            val_json: serde_json::to_string(&rec)?,
+                        ops.push(PatchOp::Push {
+                            path: vec!["BellManager".into(), "ActivateBellIDs".into()],
+                            val_json: serde_json::to_string(id)?,
                         });
                     }
                 }
-            }
-            "key" => {
-                if let Some(id) = entry.id.as_deref() {
-                    if idx.inv_entry("InventoryInfos", id).is_none() {
-                        let rec = default_item_record("InventoryInfos", &ts, idx.cycle);
-                        ops.push(PatchOp::Set {
-                            path: vec!["Inventory".into(), "InventoryInfos".into()],
-                            key: id.to_string(),
-                            val_json: serde_json::to_string(&rec)?,
-                        });
-                    }
-                } else if let Some(guid) = entry.guids.first() {
-                    ops.push(PatchOp::Set {
-                        path: vec!["EventPipeline".into(), "ExecuteNodeGuid".into()],
-                        key: guid.clone(),
-                        val_json: "true".into(),
-                    });
-                }
-            }
-            "challenge" => {
-                if let Some(guid) = entry.guids.first() {
-                    ops.push(PatchOp::Set {
-                        path: vec!["EventPipeline".into(), "ExecuteNodeGuid".into()],
-                        key: guid.clone(),
-                        val_json: "true".into(),
-                    });
-                    // Human-Faced Banyan challenges also track `rszx.榕树之心.完成挑战N` tags.
-                    if entry.arr == "RongShu"
-                        && let Some(num) = entry
-                            .flow
-                            .as_deref()
-                            .and_then(|f| f.rsplit('_').next())
-                            .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+                "weapon" | "accessory" | "flower" => {
+                    if let (Some(table), Some(id)) = (table_of_arr(&entry.arr), entry.id.as_deref())
+                        && added_inv.insert((table.to_string(), id.to_lowercase()))
                     {
-                        let tag = format!("rszx.榕树之心.完成挑战{num}");
-                        if added_tags.insert(tag.clone()) {
-                            ops.push(PatchOp::Push {
-                                path: vec!["EventPipeline".into(), "GlobalTags".into()],
-                                val_json: serde_json::to_string(&tag)?,
+                        if status == "oldcycle"
+                            && let Some((existing_key, _)) = idx.inv_entry(table, id)
+                        {
+                            ops.push(PatchOp::Set {
+                                path: vec![
+                                    "Inventory".into(),
+                                    table.into(),
+                                    existing_key.to_string(),
+                                ],
+                                key: "AcquiredCycle".into(),
+                                val_json: idx.cycle.to_string(),
+                            });
+                        } else {
+                            let rec = default_item_record(table, &ts, idx.cycle);
+                            ops.push(PatchOp::Set {
+                                path: vec!["Inventory".into(), table.into()],
+                                key: id.to_string(),
+                                val_json: serde_json::to_string(&rec)?,
                             });
                         }
                     }
                 }
-            }
-            _ => {
-                if let Some(mob) = &entry.mob {
-                    ops.push(PatchOp::Push {
-                        path: vec![
-                            "PBZGameSystem".into(),
-                            "CompleteAddItemMobDomainNames".into(),
-                        ],
-                        val_json: serde_json::to_string(mob)?,
-                    });
-                } else if let Some(actor) = &entry.actor {
-                    ops.push(PatchOp::Set {
-                        path: vec!["LevelActorManager".into()],
-                        key: actor.clone(),
-                        val_json: r#"{"SwitchState":true}"#.into(),
-                    });
-                } else if let Some(guid) = entry.guids.first() {
-                    ops.push(PatchOp::Set {
-                        path: vec!["EventPipeline".into(), "ExecuteNodeGuid".into()],
-                        key: guid.clone(),
-                        val_json: "true".into(),
-                    });
+                "key" => {
+                    if let Some(id) = entry.id.as_deref() {
+                        if idx.inv_entry("InventoryInfos", id).is_none()
+                            && added_inv.insert(("InventoryInfos".into(), id.to_lowercase()))
+                        {
+                            let rec = default_item_record("InventoryInfos", &ts, idx.cycle);
+                            ops.push(PatchOp::Set {
+                                path: vec!["Inventory".into(), "InventoryInfos".into()],
+                                key: id.to_string(),
+                                val_json: serde_json::to_string(&rec)?,
+                            });
+                        }
+                    } else if let Some(mob) = &entry.mob {
+                        if added_mobs.insert(mob.clone()) {
+                            ops.push(PatchOp::Push {
+                                path: vec![
+                                    "PBZGameSystem".into(),
+                                    "CompleteAddItemMobDomainNames".into(),
+                                ],
+                                val_json: serde_json::to_string(mob)?,
+                            });
+                        }
+                    } else if let Some(guid) = entry.guids.first() {
+                        ops.push(PatchOp::Set {
+                            path: vec!["EventPipeline".into(), "ExecuteNodeGuid".into()],
+                            key: guid.clone(),
+                            val_json: "true".into(),
+                        });
+                    }
+                }
+                "challenge" => {
+                    if let Some(guid) = entry.guids.first() {
+                        ops.push(PatchOp::Set {
+                            path: vec!["EventPipeline".into(), "ExecuteNodeGuid".into()],
+                            key: guid.clone(),
+                            val_json: "true".into(),
+                        });
+                        // Human-Faced Banyan challenges also track `rszx.榕树之心.完成挑战N` tags.
+                        if entry.arr == "RongShu"
+                            && let Some(num) = entry
+                                .flow
+                                .as_deref()
+                                .and_then(|f| f.rsplit('_').next())
+                                .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+                        {
+                            let tag = format!("rszx.榕树之心.完成挑战{num}");
+                            if added_tags.insert(tag.clone()) {
+                                ops.push(PatchOp::Push {
+                                    path: vec!["EventPipeline".into(), "GlobalTags".into()],
+                                    val_json: serde_json::to_string(&tag)?,
+                                });
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    if let Some(mob) = &entry.mob {
+                        if added_mobs.insert(mob.clone()) {
+                            ops.push(PatchOp::Push {
+                                path: vec![
+                                    "PBZGameSystem".into(),
+                                    "CompleteAddItemMobDomainNames".into(),
+                                ],
+                                val_json: serde_json::to_string(mob)?,
+                            });
+                        }
+                    } else if let Some(actor) = &entry.actor {
+                        ops.push(PatchOp::Set {
+                            path: vec!["LevelActorManager".into()],
+                            key: actor.clone(),
+                            val_json: r#"{"SwitchState":true}"#.into(),
+                        });
+                    } else if let Some(guid) = entry.guids.first() {
+                        ops.push(PatchOp::Set {
+                            path: vec!["EventPipeline".into(), "ExecuteNodeGuid".into()],
+                            key: guid.clone(),
+                            val_json: "true".into(),
+                        });
+                    }
                 }
             }
+            if ops.len() > before {
+                count += 1;
+            }
         }
-        if ops.len() > before {
-            count += 1;
-        }
-    }
+        (ops, count)
+    };
 
     session.apply_to_active(ops)?;
     Ok(count)
@@ -1827,43 +2025,49 @@ pub fn apply_missable_fix(
         .as_ref()
         .ok_or_else(|| Error::Validation("This missable has no automated save fix.".into()))?;
 
-    let json = session.active_json()?.clone();
-    let idx = SaveIndex::build(&json);
     let ts = now_pbz_timestamp();
-    let mut ops = Vec::new();
-    let mut seen_tags = idx.global_tags.clone();
+    let ops = {
+        let json = session.active_json()?;
+        let idx = SaveIndex::build(json);
+        let mut ops = Vec::new();
+        let mut seen_tags = idx.global_tags.clone();
+        let mut seen_items = idx.all_owned_items.clone();
 
-    for tag in &fix.tags {
-        if seen_tags.insert(tag.clone()) {
-            ops.push(PatchOp::Push {
-                path: vec!["EventPipeline".into(), "GlobalTags".into()],
-                val_json: serde_json::to_string(tag)?,
-            });
+        for tag in &fix.tags {
+            if seen_tags.insert(tag.clone()) {
+                ops.push(PatchOp::Push {
+                    path: vec!["EventPipeline".into(), "GlobalTags".into()],
+                    val_json: serde_json::to_string(tag)?,
+                });
+            }
         }
-    }
-    for item_id in &fix.items {
-        if !idx.all_owned_items.contains(&item_id.to_lowercase()) {
-            let table = cat.table_for_item_id(item_id);
-            let rec = default_item_record(table, &ts, idx.cycle);
-            ops.push(PatchOp::Set {
-                path: vec!["Inventory".into(), table.into()],
-                key: item_id.clone(),
-                val_json: serde_json::to_string(&rec)?,
-            });
+        for item_id in &fix.items {
+            if seen_items.insert(item_id.to_lowercase()) {
+                let table = cat.table_for_item_id(item_id);
+                let rec = default_item_record(table, &ts, idx.cycle);
+                ops.push(PatchOp::Set {
+                    path: vec!["Inventory".into(), table.into()],
+                    key: item_id.clone(),
+                    val_json: serde_json::to_string(&rec)?,
+                });
+            }
         }
-    }
+        ops
+    };
 
     let n = ops.len();
     session.apply_to_active(ops)?;
     Ok(n)
 }
 
-pub fn update_weapon(
-    session: &mut SaveSession,
+fn push_weapon_ops(
+    idx: &SaveIndex<'_>,
+    ts: &str,
     id: &str,
     kind: &str,
     level: i64,
     snap_soul: bool,
+    ops: &mut Vec<PatchOp>,
 ) -> Result<()> {
     if !(0..=100).contains(&level) {
         return Err(Error::Validation(
@@ -1875,11 +2079,6 @@ pub fn update_weapon(
         "phantom" => "ShaChiWeaponInfo",
         _ => return Err(Error::Validation(format!("Invalid weapon kind: {kind}"))),
     };
-    let json = session.active_json()?.clone();
-    let idx = SaveIndex::build(&json);
-    let ts = now_pbz_timestamp();
-
-    let mut ops = Vec::new();
     if let Some((save_key, _)) = idx.inv_entry(table, id) {
         let level_field = if kind == "weapon" {
             "WeaponLevel"
@@ -1904,7 +2103,7 @@ pub fn update_weapon(
             val_json: snap_val.into(),
         });
     } else {
-        let mut rec = default_item_record(table, &ts, idx.cycle);
+        let mut rec = default_item_record(table, ts, idx.cycle);
         if let Some(obj) = rec.as_object_mut() {
             if kind == "weapon" {
                 obj.insert("WeaponLevel".into(), json!(level));
@@ -1923,16 +2122,55 @@ pub fn update_weapon(
             val_json: serde_json::to_string(&rec)?,
         });
     }
-
-    session.apply_to_active(ops)
+    Ok(())
 }
 
-pub fn update_gear(
+pub fn update_weapon(
     session: &mut SaveSession,
     id: &str,
     kind: &str,
     level: i64,
+    snap_soul: bool,
+) -> Result<()> {
+    update_weapons_batch(
+        session,
+        &[WeaponBatchUpdate {
+            id: id.to_string(),
+            kind: kind.to_string(),
+            level,
+            snap_soul,
+        }],
+    )
+}
+
+pub fn update_weapons_batch(
+    session: &mut SaveSession,
+    updates: &[WeaponBatchUpdate],
+) -> Result<()> {
+    if updates.is_empty() {
+        return Ok(());
+    }
+    let ts = now_pbz_timestamp();
+    let ops = {
+        let json = session.active_json()?;
+        let idx = SaveIndex::build(json);
+        let mut ops = Vec::with_capacity(updates.len() * 2);
+        for u in updates {
+            push_weapon_ops(&idx, &ts, &u.id, &u.kind, u.level, u.snap_soul, &mut ops)?;
+        }
+        ops
+    };
+    session.apply_to_active(ops)
+}
+
+fn push_gear_ops(
+    idx: &SaveIndex<'_>,
+    ts: &str,
+    id: &str,
+    kind: &str,
+    level: i64,
     max_charges: Option<i64>,
+    ops: &mut Vec<PatchOp>,
 ) -> Result<()> {
     if !(0..=100).contains(&level) {
         return Err(Error::Validation("Level must be between 0 and 100".into()));
@@ -1942,11 +2180,14 @@ pub fn update_gear(
         "medicine" => "MedicineInfos",
         _ => return Err(Error::Validation(format!("Invalid gear kind: {kind}"))),
     };
-    let json = session.active_json()?.clone();
-    let idx = SaveIndex::build(&json);
-    let ts = now_pbz_timestamp();
-
-    let mut ops = Vec::new();
+    if kind == "medicine"
+        && let Some(mc) = max_charges
+        && !(0..=99).contains(&mc)
+    {
+        return Err(Error::Validation(
+            "Max charges must be between 0 and 99".into(),
+        ));
+    }
     if let Some((save_key, _)) = idx.inv_entry(table, id) {
         ops.push(PatchOp::Set {
             path: vec!["Inventory".into(), table.into(), save_key.to_string()],
@@ -1956,11 +2197,6 @@ pub fn update_gear(
         if kind == "medicine"
             && let Some(mc) = max_charges
         {
-            if !(0..=99).contains(&mc) {
-                return Err(Error::Validation(
-                    "Max charges must be between 0 and 99".into(),
-                ));
-            }
             ops.push(PatchOp::Set {
                 path: vec!["Inventory".into(), table.into(), save_key.to_string()],
                 key: "MaxTime".into(),
@@ -1968,7 +2204,7 @@ pub fn update_gear(
             });
         }
     } else {
-        let mut rec = default_item_record(table, &ts, idx.cycle);
+        let mut rec = default_item_record(table, ts, idx.cycle);
         if let Some(obj) = rec.as_object_mut() {
             obj.insert("CurrentLevel".into(), json!(level));
             if kind == "medicine"
@@ -1983,20 +2219,56 @@ pub fn update_gear(
             val_json: serde_json::to_string(&rec)?,
         });
     }
+    Ok(())
+}
+
+pub fn update_gear(
+    session: &mut SaveSession,
+    id: &str,
+    kind: &str,
+    level: i64,
+    max_charges: Option<i64>,
+) -> Result<()> {
+    update_gear_batch(
+        session,
+        &[GearBatchUpdate {
+            id: id.to_string(),
+            kind: kind.to_string(),
+            level,
+            max_charges,
+        }],
+    )
+}
+
+pub fn update_gear_batch(session: &mut SaveSession, updates: &[GearBatchUpdate]) -> Result<()> {
+    if updates.is_empty() {
+        return Ok(());
+    }
+    let ts = now_pbz_timestamp();
+    let ops = {
+        let json = session.active_json()?;
+        let idx = SaveIndex::build(json);
+        let mut ops = Vec::with_capacity(updates.len() * 2);
+        for u in updates {
+            push_gear_ops(&idx, &ts, &u.id, &u.kind, u.level, u.max_charges, &mut ops)?;
+        }
+        ops
+    };
     session.apply_to_active(ops)
 }
 
-pub fn set_inventory_amount(session: &mut SaveSession, id: &str, amount: i64) -> Result<()> {
+fn push_inventory_ops(
+    idx: &SaveIndex<'_>,
+    ts: &str,
+    id: &str,
+    amount: i64,
+    ops: &mut Vec<PatchOp>,
+) -> Result<()> {
     if !(0..=99_999).contains(&amount) {
         return Err(Error::Validation(
             "Amount must be between 0 and 99,999".into(),
         ));
     }
-    let json = session.active_json()?.clone();
-    let idx = SaveIndex::build(&json);
-    let ts = now_pbz_timestamp();
-
-    let mut ops = Vec::new();
     if let Some((save_key, row)) = idx.inv_entry("InventoryInfos", id) {
         if amount == 0 {
             ops.push(PatchOp::RemoveKey {
@@ -2027,7 +2299,7 @@ pub fn set_inventory_amount(session: &mut SaveSession, id: &str, amount: i64) ->
             }
         }
     } else if amount > 0 {
-        let mut rec = default_item_record("InventoryInfos", &ts, idx.cycle);
+        let mut rec = default_item_record("InventoryInfos", ts, idx.cycle);
         if let Some(obj) = rec.as_object_mut() {
             obj.insert("CurrentAmount".into(), json!(amount));
             obj.insert("MaxAmount".into(), json!(amount.max(1)));
@@ -2038,7 +2310,36 @@ pub fn set_inventory_amount(session: &mut SaveSession, id: &str, amount: i64) ->
             val_json: serde_json::to_string(&rec)?,
         });
     }
+    Ok(())
+}
 
+pub fn set_inventory_amount(session: &mut SaveSession, id: &str, amount: i64) -> Result<()> {
+    set_inventory_batch(
+        session,
+        &[InventoryBatchUpdate {
+            id: id.to_string(),
+            amount,
+        }],
+    )
+}
+
+pub fn set_inventory_batch(
+    session: &mut SaveSession,
+    updates: &[InventoryBatchUpdate],
+) -> Result<()> {
+    if updates.is_empty() {
+        return Ok(());
+    }
+    let ts = now_pbz_timestamp();
+    let ops = {
+        let json = session.active_json()?;
+        let idx = SaveIndex::build(json);
+        let mut ops = Vec::with_capacity(updates.len() * 2);
+        for u in updates {
+            push_inventory_ops(&idx, &ts, &u.id, u.amount, &mut ops)?;
+        }
+        ops
+    };
     session.apply_to_active(ops)
 }
 

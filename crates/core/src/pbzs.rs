@@ -25,6 +25,9 @@ const PBZS_KEY: [u8; 32] = [
     0x6a, 0x2a, 0x07, 0x00, 0xed, 0x2d, 0x17, 0xba, 0x1f, 0x87, 0x14, 0x57, 0xe8, 0xf9, 0x3e, 0x2d,
 ];
 const OODLE_CHUNK_SIZE: usize = 0x40000; // 256 KiB
+/// Upper bound on any single decompressed slot payload (128 MiB) to guard against
+/// OOM aborts from corrupt or hostile `raw_size` headers.
+const MAX_SLOT_RAW_SIZE: usize = 128 * 1024 * 1024;
 
 #[derive(Debug, Clone)]
 pub struct PbzsSlot {
@@ -49,8 +52,11 @@ pub struct PbzsContainer {
 }
 
 fn read_u16_le(bytes: &[u8], off: usize) -> Result<u16> {
+    let end = off
+        .checked_add(2)
+        .ok_or_else(|| Error::InvalidFormat("u16 offset overflow".into()))?;
     let slice: [u8; 2] = bytes
-        .get(off..off + 2)
+        .get(off..end)
         .ok_or_else(|| Error::InvalidFormat("Unexpected EOF reading u16".into()))?
         .try_into()
         .map_err(|_| Error::InvalidFormat("Invalid u16 slice".into()))?;
@@ -58,8 +64,11 @@ fn read_u16_le(bytes: &[u8], off: usize) -> Result<u16> {
 }
 
 fn read_u32_le(bytes: &[u8], off: usize) -> Result<u32> {
+    let end = off
+        .checked_add(4)
+        .ok_or_else(|| Error::InvalidFormat("u32 offset overflow".into()))?;
     let slice: [u8; 4] = bytes
-        .get(off..off + 4)
+        .get(off..end)
         .ok_or_else(|| Error::InvalidFormat("Unexpected EOF reading u32".into()))?
         .try_into()
         .map_err(|_| Error::InvalidFormat("Invalid u32 slice".into()))?;
@@ -112,6 +121,11 @@ fn seal_block(prefix: [u8; 8], plain: &[u8]) -> Result<Vec<u8>> {
 }
 
 pub fn oodle_decompress(compressed: &[u8], raw_size: usize) -> Result<Vec<u8>> {
+    if raw_size > MAX_SLOT_RAW_SIZE {
+        return Err(Error::InvalidFormat(format!(
+            "Slot raw_size {raw_size} exceeds maximum allowed size ({MAX_SLOT_RAW_SIZE} bytes)"
+        )));
+    }
     let mut out = vec![0u8; raw_size];
     let mut extractor = oozextract::Extractor::new();
     let written = extractor
@@ -159,25 +173,36 @@ impl PbzsContainer {
         let slot_count = usize::from(read_u16_le(bytes, 6)?);
         let dir_size = read_u32_le(bytes, 8)? as usize;
 
+        let dir_end = 12usize
+            .checked_add(dir_size)
+            .ok_or_else(|| Error::InvalidFormat("Directory size overflow".into()))?;
         let dir_blob = bytes
-            .get(12..12 + dir_size)
+            .get(12..dir_end)
             .ok_or_else(|| Error::InvalidFormat("Directory extends past EOF".into()))?;
         let (dir_prefix, dir_plain) = open_block(dir_blob)?;
 
         let mut p = 12usize;
-        let mut slots = Vec::with_capacity(slot_count);
-        let base = 12 + dir_size;
+        let mut slots = Vec::with_capacity(slot_count.min(4096));
+        let base = dir_end;
 
         for _ in 0..slot_count {
             let name_len = usize::from(read_u16_le(&dir_plain, p)?);
-            p += 2;
+            p = p
+                .checked_add(2)
+                .ok_or_else(|| Error::InvalidFormat("Directory cursor overflow".into()))?;
+            let name_end = p
+                .checked_add(name_len)
+                .ok_or_else(|| Error::InvalidFormat("Slot name length overflow".into()))?;
             let name_bytes = dir_plain
-                .get(p..p + name_len)
+                .get(p..name_end)
                 .ok_or_else(|| Error::InvalidFormat("Slot name extends past directory".into()))?;
             let name = String::from_utf8(name_bytes.to_vec())
                 .map_err(|_| Error::InvalidFormat("Slot name is not valid UTF-8".into()))?;
-            p += name_len;
-            if p + 14 > dir_plain.len() {
+            p = name_end;
+            let meta_end = p
+                .checked_add(14)
+                .ok_or_else(|| Error::InvalidFormat("Slot metadata offset overflow".into()))?;
+            if meta_end > dir_plain.len() {
                 return Err(Error::InvalidFormat(
                     "Slot metadata extends past directory".into(),
                 ));
@@ -190,8 +215,12 @@ impl PbzsContainer {
             let block_size = read_u32_le(&dir_plain, p + 8)?;
             p += 12;
 
-            let abs = base + offset as usize;
-            let end = abs + block_size as usize;
+            let abs = base
+                .checked_add(offset as usize)
+                .ok_or_else(|| Error::InvalidFormat(format!("Slot {name} offset overflow")))?;
+            let end = abs
+                .checked_add(block_size as usize)
+                .ok_or_else(|| Error::InvalidFormat(format!("Slot {name} size overflow")))?;
             let block_raw = bytes
                 .get(abs..end)
                 .ok_or_else(|| Error::InvalidFormat(format!("Slot {name} extends past EOF")))?
@@ -321,6 +350,41 @@ impl PbzsContainer {
         Ok(out)
     }
 
+    /// Build a fresh PBZS v3 container from `(slot_name, raw_json_text)` pairs.
+    /// Encodes each slot with Oodle stored blocks + AES-256-GCM.
+    pub fn build_bytes(slots: &[(String, String)]) -> Result<Vec<u8>> {
+        let prefix = *b"PBZS\x01\x01\x00\x00";
+        let mut header = [0u8; 12];
+        header[..4].copy_from_slice(PBZS_MAGIC);
+        header[4] = 3;
+        header[5] = 0;
+
+        let mut dummy_slots = Vec::with_capacity(slots.len());
+        let mut replacements = HashMap::with_capacity(slots.len());
+        for (name, text) in slots {
+            dummy_slots.push(PbzsSlot {
+                name: name.clone(),
+                alg: 2,
+                flag: 0,
+                raw_size: 0,
+                offset: 0,
+                block_size: 0,
+                prefix,
+                block_raw: Vec::new(),
+                text: None,
+                json: None,
+                error: None,
+            });
+            replacements.insert(name.clone(), text.clone());
+        }
+        let container = Self {
+            header,
+            dir_prefix: prefix,
+            slots: dummy_slots,
+        };
+        container.write_with_replacements(&replacements)
+    }
+
     pub fn slot(&self, name: &str) -> Option<&PbzsSlot> {
         self.slots.iter().find(|s| s.name == name)
     }
@@ -412,5 +476,21 @@ mod tests {
             reparsed.slots[0].json.as_ref().unwrap()["Player"]["Dust"],
             999
         );
+    }
+
+    #[test]
+    fn rejects_oversized_raw_size_without_oom() {
+        let err = oodle_decompress(&[0xcc, 0x06], MAX_SLOT_RAW_SIZE + 1).unwrap_err();
+        assert!(matches!(err, Error::InvalidFormat(_)));
+    }
+
+    #[test]
+    fn rejects_overflowing_directory_header() {
+        let mut bytes = [0u8; 12];
+        bytes[..4].copy_from_slice(b"PBZS");
+        bytes[6..8].copy_from_slice(&1u16.to_le_bytes());
+        bytes[8..12].copy_from_slice(&u32::MAX.to_le_bytes());
+        let err = PbzsContainer::parse(&bytes).unwrap_err();
+        assert!(matches!(err, Error::InvalidFormat(_)));
     }
 }

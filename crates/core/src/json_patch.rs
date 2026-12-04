@@ -128,7 +128,29 @@ pub fn json_locate(t: &str, path: &[String]) -> Result<Option<(usize, usize)>> {
     Ok(Some((i, end)))
 }
 
-fn json_set(t: &str, path: &[String], key: &str, val_json: &str) -> Result<String> {
+fn ensure_container(t: &str, path: &[String], is_array: bool) -> Result<String> {
+    if path.is_empty() {
+        return Ok(t.to_string());
+    }
+    if let Some((start, end)) = json_locate(t, path)? {
+        if &t[start..end] == "null" {
+            let empty = if is_array { "[]" } else { "{}" };
+            let mut out = String::with_capacity(t.len());
+            out.push_str(&t[..start]);
+            out.push_str(empty);
+            out.push_str(&t[end..]);
+            return Ok(out);
+        }
+        return Ok(t.to_string());
+    }
+    let parent = &path[..path.len() - 1];
+    let leaf = &path[path.len() - 1];
+    let with_parent = ensure_container(t, parent, false)?;
+    let empty = if is_array { "[]" } else { "{}" };
+    json_set_existing_parent(&with_parent, parent, leaf, empty)
+}
+
+fn json_set_existing_parent(t: &str, path: &[String], key: &str, val_json: &str) -> Result<String> {
     let mut full = path.to_vec();
     full.push(key.to_string());
     if let Some((start, end)) = json_locate(t, &full)? {
@@ -164,27 +186,33 @@ fn json_set(t: &str, path: &[String], key: &str, val_json: &str) -> Result<Strin
     Ok(out)
 }
 
+fn json_set(t: &str, path: &[String], key: &str, val_json: &str) -> Result<String> {
+    let prepared = ensure_container(t, path, false)?;
+    json_set_existing_parent(&prepared, path, key, val_json)
+}
+
 fn json_push(t: &str, path: &[String], val_json: &str) -> Result<String> {
-    let Some((start, end)) = json_locate(t, path)? else {
+    let prepared = ensure_container(t, path, true)?;
+    let Some((start, end)) = json_locate(&prepared, path)? else {
         return Err(Error::NotFound(format!(
             "JSON array not found: {}",
             path.join(".")
         )));
     };
-    if !t.as_bytes().get(start).is_some_and(|&c| c == b'[') {
+    if !prepared.as_bytes().get(start).is_some_and(|&c| c == b'[') {
         return Err(Error::Validation(format!(
             "Target is not a JSON array: {}",
             path.join(".")
         )));
     }
-    let inner = t[start + 1..end - 1].trim();
-    let mut out = String::with_capacity(t.len() + val_json.len() + 2);
-    out.push_str(&t[..end - 1]);
+    let inner = prepared[start + 1..end - 1].trim();
+    let mut out = String::with_capacity(prepared.len() + val_json.len() + 2);
+    out.push_str(&prepared[..end - 1]);
     if !inner.is_empty() {
         out.push(',');
     }
     out.push_str(val_json);
-    out.push_str(&t[end - 1..]);
+    out.push_str(&prepared[end - 1..]);
     Ok(out)
 }
 
@@ -206,6 +234,9 @@ fn json_remove_key(t: &str, path: &[String], key: &str) -> Result<String> {
         let ke = skip_string(b, entry_start)?;
         let parsed_key: String = serde_json::from_str(&t[entry_start..ke])?;
         let colon = skip_ws(b, ke);
+        if colon >= b.len() || b[colon] != b':' {
+            return Err(Error::InvalidFormat("Expected ':' after object key".into()));
+        }
         let val_start = skip_ws(b, colon + 1);
         let val_end = skip_value(b, val_start)?;
         let after_val = skip_ws(b, val_end);
@@ -319,5 +350,37 @@ mod tests {
         );
         assert!(val["Inventory"]["InventoryInfos"].get("X").is_none());
         assert_eq!(val["Inventory"]["InventoryInfos"]["Y"], 2);
+    }
+
+    #[test]
+    fn auto_vivifies_missing_and_null_containers() {
+        let raw = r#"{"Inventory":{"MainWeaponInfos":null}}"#;
+        let ops = vec![
+            PatchOp::Set {
+                path: vec!["Inventory".into(), "MainWeaponInfos".into()],
+                key: "W1".into(),
+                val_json: r#"{"WeaponLevel":30}"#.into(),
+            },
+            PatchOp::Set {
+                path: vec!["Inventory".into(), "ShaChiWeaponInfo".into()],
+                key: "S1".into(),
+                val_json: r#"{"ShaChiWeaponLevel":30}"#.into(),
+            },
+            PatchOp::Push {
+                path: vec!["BellManager".into(), "ActivateBellIDs".into()],
+                val_json: r#""Bell1""#.into(),
+            },
+        ];
+        let patched = apply_ops(raw, &ops).unwrap();
+        let val: serde_json::Value = serde_json::from_str(&patched).unwrap();
+        assert_eq!(val["Inventory"]["MainWeaponInfos"]["W1"]["WeaponLevel"], 30);
+        assert_eq!(
+            val["Inventory"]["ShaChiWeaponInfo"]["S1"]["ShaChiWeaponLevel"],
+            30
+        );
+        assert_eq!(
+            val["BellManager"]["ActivateBellIDs"],
+            serde_json::json!(["Bell1"])
+        );
     }
 }
