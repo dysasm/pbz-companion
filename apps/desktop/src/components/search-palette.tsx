@@ -34,7 +34,7 @@ export function SearchPalette() {
   const focusOnMap = useApp((s) => s.focusOnMap);
   const focusQuestPin = useApp((s) => s.focusQuestPin);
   const openMissable = useApp((s) => s.openMissable);
-  const setWorkspaceMode = useApp((s) => s.setWorkspaceMode);
+  const openQuestInChronicle = useApp((s) => s.openQuestInChronicle);
 
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
@@ -135,7 +135,7 @@ export function SearchPalette() {
                 insideMap: pinBranch.insideMap,
               });
             } else {
-              setWorkspaceMode('chronicle');
+              openQuestInChronicle(q.id);
             }
           },
         });
@@ -172,7 +172,7 @@ export function SearchPalette() {
     }
 
     return out.slice(0, 40);
-  }, [focusOnMap, focusQuestPin, missables, openMissable, query, quests, setOpen, setWorkspaceMode, world]);
+  }, [focusOnMap, focusQuestPin, missables, openMissable, openQuestInChronicle, query, quests, setOpen, world]);
 
   useEffect(() => {
     const activeEl = listRef.current?.querySelector<HTMLElement>(`[data-idx="${activeIdx}"]`);

@@ -18,8 +18,9 @@ import {
   Sparkles,
   Swords,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { toast } from 'sonner';
+import { NumberField } from '@/components/fields';
 import { categoryIconUrl } from '@/components/game-assets';
 import { StatTile } from '@/components/page';
 import { QuestCategoryBadge } from '@/components/quest-category-badge';
@@ -28,7 +29,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
-import { Input } from '@/components/ui/input';
 import { Kbd } from '@/components/ui/kbd';
 import { Progress } from '@/components/ui/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -62,22 +62,12 @@ export function OverviewScreen() {
   const setGameOption = useApp((s) => s.setGameOption);
   const setWorkspaceMode = useApp((s) => s.setWorkspaceMode);
   const openChronicle = useApp((s) => s.openChronicle);
+  const openQuestInChronicle = useApp((s) => s.openQuestInChronicle);
   const setEditorTab = useApp((s) => s.setEditorTab);
   const setSearchOpen = useApp((s) => s.setSearchOpen);
   const focusOnMap = useApp((s) => s.focusOnMap);
   const focusQuestPin = useApp((s) => s.focusQuestPin);
   const openMissable = useApp((s) => s.openMissable);
-
-  const [dustDraft, setDustDraft] = useState('');
-  const [shadowDraft, setShadowDraft] = useState('');
-  const [daysDraft, setDaysDraft] = useState('');
-
-  useEffect(() => {
-    if (!overview) return;
-    setDustDraft(String(overview.dust));
-    setShadowDraft(String(overview.spiritShadow));
-    setDaysDraft(String(overview.remainingDays));
-  }, [overview]);
 
   const story = useMemo(() => getStoryQuestProgress(quests), [quests]);
   const nextPonr = useMemo(() => getNextUpcomingPonr(missables), [missables]);
@@ -194,12 +184,6 @@ export function OverviewScreen() {
 
   const busy = pending !== null;
 
-  function commitNumber(field: string, draft: string, current: number) {
-    const parsed = Number.parseInt(draft.replace(/,/g, '').trim(), 10);
-    if (Number.isNaN(parsed) || parsed === current) return;
-    void setPlayerResource(field, parsed);
-  }
-
   function pinQuest(q: QuestItemView) {
     const activeBranch = q.branches.find((b) => b.state === 'active' && b.mapRegion && b.u !== null && b.v !== null);
     const anyBranch = q.branches.find((b) => b.mapRegion && b.u !== null && b.v !== null);
@@ -218,7 +202,7 @@ export function OverviewScreen() {
         insideMap: br.insideMap,
       });
     } else {
-      setWorkspaceMode('chronicle');
+      openQuestInChronicle(q.id);
     }
   }
 
@@ -234,7 +218,7 @@ export function OverviewScreen() {
                   Active Save Slot
                 </span>
                 <Badge variant="outline" className="font-mono text-[11px]">
-                  NG+{overview.cycleCount}
+                  {overview.cycleCount === 0 ? 'First Playthrough' : `NG+${overview.cycleCount}`}
                 </Badge>
                 <Badge variant="secondary">{difficultyLabel(overview.difficulty)}</Badge>
                 {overview.ending.achievedEnding ? (
@@ -573,19 +557,15 @@ export function OverviewScreen() {
                     >
                       <Coins className="size-3 text-brand" /> Dust
                     </label>
-                    <Input
+                    <NumberField
                       id="res-dust"
-                      type="number"
+                      ariaLabel="Dust"
                       min={0}
                       max={999999999}
                       disabled={busy}
-                      value={dustDraft}
-                      onChange={(e) => setDustDraft(e.target.value)}
-                      onBlur={() => commitNumber('Dust', dustDraft, overview.dust)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') commitNumber('Dust', dustDraft, overview.dust);
-                      }}
-                      className="numeric font-mono"
+                      value={overview.dust}
+                      onCommit={(val) => setPlayerResource('Dust', val)}
+                      className="w-full text-left"
                     />
                   </div>
 
@@ -596,19 +576,15 @@ export function OverviewScreen() {
                     >
                       <Flame className="size-3 text-brand" /> Spirit Shadow
                     </label>
-                    <Input
+                    <NumberField
                       id="res-shadow"
-                      type="number"
+                      ariaLabel="Spirit Shadow"
                       min={0}
                       max={999999999}
                       disabled={busy}
-                      value={shadowDraft}
-                      onChange={(e) => setShadowDraft(e.target.value)}
-                      onBlur={() => commitNumber('SpiritShadow', shadowDraft, overview.spiritShadow)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') commitNumber('SpiritShadow', shadowDraft, overview.spiritShadow);
-                      }}
-                      className="numeric font-mono"
+                      value={overview.spiritShadow}
+                      onCommit={(val) => setPlayerResource('SpiritShadow', val)}
+                      className="w-full text-left"
                     />
                   </div>
 
@@ -619,19 +595,15 @@ export function OverviewScreen() {
                     >
                       <Hourglass className="size-3 text-brand" /> Days Left
                     </label>
-                    <Input
+                    <NumberField
                       id="res-days"
-                      type="number"
+                      ariaLabel="Days Left"
                       min={0}
                       max={999}
                       disabled={busy}
-                      value={daysDraft}
-                      onChange={(e) => setDaysDraft(e.target.value)}
-                      onBlur={() => commitNumber('RemainingDays', daysDraft, overview.remainingDays)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') commitNumber('RemainingDays', daysDraft, overview.remainingDays);
-                      }}
-                      className="numeric font-mono"
+                      value={overview.remainingDays}
+                      onCommit={(val) => setPlayerResource('RemainingDays', val)}
+                      className="w-full text-left"
                     />
                   </div>
                 </div>
@@ -751,6 +723,8 @@ function CompletionRing({ percent }: { percent: number }) {
 }
 
 function LoadoutRow({ icon, label, items }: { icon: React.ReactNode; label: string; items: string[] }) {
+  // The same accessory or medicine can be slotted twice: show it once with a count.
+  const counted = [...items.reduce((acc, name) => acc.set(name, (acc.get(name) ?? 0) + 1), new Map<string, number>())];
   return (
     <div className="flex items-start justify-between gap-3">
       <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground [&_svg]:size-3.5">
@@ -758,10 +732,11 @@ function LoadoutRow({ icon, label, items }: { icon: React.ReactNode; label: stri
         {label}
       </span>
       <div className="flex flex-wrap justify-end gap-1">
-        {items.length > 0 ? (
-          items.map((name) => (
+        {counted.length > 0 ? (
+          counted.map(([name, count]) => (
             <Badge key={name} variant="secondary" className="text-[11px]">
               {name}
+              {count > 1 && <span className="numeric text-muted-foreground">×{count}</span>}
             </Badge>
           ))
         ) : (

@@ -1,4 +1,4 @@
-import { FolderOpen, Monitor, Moon, Sun } from 'lucide-react';
+import { FolderOpen, Monitor, Moon, RotateCcw, Sun } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader, Panel } from '@/components/page';
 import { useTheme } from '@/components/theme-provider';
@@ -27,11 +27,17 @@ export function SettingsScreen() {
     }
   }
 
+  async function resetGameDir() {
+    await setSettings({ gameDir: null });
+    await refreshScan();
+    toast.info('Reset install folder to auto-detect');
+  }
+
   return (
     <div className="space-y-5">
       <PageHeader title="Settings" description="Appearance, save discovery paths, and editor preferences." />
 
-      <Panel title="Appearance" description="Choose dark, light, or follow your Windows theme.">
+      <Panel title="Appearance" description="Choose dark, light, or follow your system theme.">
         <div className="flex flex-wrap gap-2">
           {(
             [
@@ -61,10 +67,18 @@ export function SettingsScreen() {
           <div className="min-w-0 font-mono text-xs text-muted-foreground">
             {settings.gameDir || 'Not configured (using default Steam paths)'}
           </div>
-          <Button size="sm" variant="outline" onClick={() => void chooseGameDir()}>
-            <FolderOpen />
-            Browse…
-          </Button>
+          <div className="flex items-center gap-2">
+            {settings.gameDir && (
+              <Button size="sm" variant="ghost" onClick={() => void resetGameDir()}>
+                <RotateCcw />
+                Auto-detect
+              </Button>
+            )}
+            <Button size="sm" variant="outline" onClick={() => void chooseGameDir()}>
+              <FolderOpen />
+              Browse…
+            </Button>
+          </div>
         </div>
       </Panel>
 
@@ -72,10 +86,15 @@ export function SettingsScreen() {
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <div className="text-xs font-medium">Compact rows</div>
-              <div className="text-[11px] text-muted-foreground">Use tighter row spacing in Inventory lists</div>
+              <label htmlFor="set-compact" className="cursor-pointer text-xs font-medium">
+                Compact density
+              </label>
+              <div className="text-[11px] text-muted-foreground">
+                Use tighter cards and row spacing across Weapons, Gear, and Inventory
+              </div>
             </div>
             <Switch
+              id="set-compact"
               checked={settings.compactRows}
               onCheckedChange={(checked) => void setSettings({ compactRows: checked })}
             />
@@ -83,12 +102,15 @@ export function SettingsScreen() {
 
           <div className="flex items-center justify-between gap-3">
             <div>
-              <div className="text-xs font-medium">Show internal game IDs</div>
+              <label htmlFor="set-ids" className="cursor-pointer text-xs font-medium">
+                Show internal game IDs
+              </label>
               <div className="text-[11px] text-muted-foreground">
-                Display raw Unreal keys (e.g. AC_ResistNonBreak, XiGu:Bell:0) beside item names
+                Display raw Unreal keys (e.g. AC_ResistNonBreak, XiGu:Bell:0) beside item and map entry names
               </div>
             </div>
             <Switch
+              id="set-ids"
               checked={settings.showInternalIds}
               onCheckedChange={(checked) => void setSettings({ showInternalIds: checked })}
             />
@@ -104,7 +126,7 @@ export function SettingsScreen() {
               Bundled catalog: {info.mapEntries} map completion entries · {info.quests} quests · {info.catalogItems}{' '}
               items · {info.missables} missables
             </div>
-            <div>Optional local override folder: {info.assets.assetsDir}</div>
+            {info.assets.assetsDir && <div>Optional local override folder: {info.assets.assetsDir}</div>}
           </div>
         </Panel>
       )}

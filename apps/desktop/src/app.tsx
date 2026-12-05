@@ -41,8 +41,10 @@ function AppShell() {
   const loading = useApp((s) => s.loading);
   const boot = useApp((s) => s.boot);
   const saveNow = useApp((s) => s.saveNow);
+  const undoEdit = useApp((s) => s.undoEdit);
   const backupNow = useApp((s) => s.backupNow);
   const discardChanges = useApp((s) => s.discardChanges);
+  const pending = useApp((s) => s.pending);
   const openSave = useApp((s) => s.openSave);
   const searchOpen = useApp((s) => s.searchOpen);
   const setSearchOpen = useApp((s) => s.setSearchOpen);
@@ -85,6 +87,13 @@ function AppShell() {
       if (key === 'k') {
         event.preventDefault();
         if (save) setSearchOpen(!searchOpen);
+      } else if (key === 'z' && !event.shiftKey) {
+        const tag = (event.target as HTMLElement | null)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (save?.canUndo) {
+          event.preventDefault();
+          void undoEdit();
+        }
       } else if (key === 's') {
         event.preventDefault();
         if (save) void saveNow();
@@ -121,7 +130,7 @@ function AppShell() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [backupNow, openSave, save, saveNow, searchOpen, setSearchOpen, setWorkspaceMode]);
+  }, [backupNow, openSave, save, saveNow, searchOpen, setSearchOpen, setWorkspaceMode, undoEdit]);
 
   return (
     <>
@@ -149,7 +158,15 @@ function AppShell() {
 
           <SearchPalette />
 
-          <Dialog open={closeOpen} onOpenChange={setCloseOpen}>
+          <Dialog
+            open={closeOpen}
+            onOpenChange={(open) => {
+              if (!open && pending === null) {
+                setCloseOpen(false);
+                void api.closeRequestCancelled().catch(() => undefined);
+              }
+            }}
+          >
             <DialogContent>
               <DialogHeader>
                 <DialogTitle>Close PBZ Companion?</DialogTitle>
@@ -159,21 +176,31 @@ function AppShell() {
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter className="gap-2 sm:justify-between">
-                <Button variant="ghost" onClick={() => setCloseOpen(false)}>
+                <Button
+                  variant="ghost"
+                  disabled={pending !== null}
+                  onClick={() => {
+                    setCloseOpen(false);
+                    void api.closeRequestCancelled().catch(() => undefined);
+                  }}
+                >
                   Cancel
                 </Button>
                 <div className="flex gap-2">
                   <Button
                     variant="outline"
+                    disabled={pending !== null}
                     onClick={async () => {
-                      setCloseOpen(false);
-                      await discardChanges();
-                      await api.closeWindow();
+                      if (await discardChanges()) {
+                        setCloseOpen(false);
+                        await api.closeWindow();
+                      }
                     }}
                   >
                     Discard and close
                   </Button>
                   <Button
+                    disabled={pending !== null}
                     onClick={async () => {
                       if (await saveNow()) {
                         setCloseOpen(false);
@@ -229,7 +256,7 @@ function DesktopRequired() {
         </p>
         <div className="mt-4 flex items-center gap-2 rounded-lg border bg-secondary p-3 font-mono text-xs">
           <Terminal className="size-3.5 text-brand" />
-          npm.cmd run desktop
+          pnpm desktop
         </div>
         <div className="mt-5 grid gap-2 text-xs text-muted-foreground sm:grid-cols-3">
           <MiniFeature icon={<AppWindow />} title="Native Tauri 2" text="Single standalone .exe" />

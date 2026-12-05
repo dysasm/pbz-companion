@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { SearchField } from '@/components/fields';
 import { QuestCategoryBadge, getQuestCategoryStyle } from '@/components/quest-category-badge';
 import { useApp } from '@/lib/store';
 import type { QuestItemView } from '@/lib/types';
@@ -17,6 +18,7 @@ const QLABEL: Record<QuestItemView['status'], string> = {
 
 export function QuestsPanel() {
   const quests = useApp((s) => s.quests);
+  const missables = useApp((s) => s.missables);
   const focusOnMap = useApp((s) => s.focusOnMap);
   const focusQuestPin = useApp((s) => s.focusQuestPin);
   const openMissable = useApp((s) => s.openMissable);
@@ -24,16 +26,32 @@ export function QuestsPanel() {
   const [filter, setFilter] = useState<Filter>('progress');
   const [catFilter, setCatFilter] = useState<CatFilter>('all');
   const [sort, setSort] = useState<Sort>('region');
+  const [query, setQuery] = useState('');
   const [openIds, setOpenIds] = useState<Set<string>>(() => new Set());
+
+  const missableNames = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const m of missables?.missables ?? []) {
+      map.set(m.id, m.name);
+    }
+    return map;
+  }, [missables]);
 
   const groups = useMemo(() => {
     if (!quests) return [];
+    const needle = query.trim().toLowerCase();
     const visible = quests.quests.filter((q) => {
       if (catFilter !== 'all' && q.category !== catFilter) return false;
-      if (filter === 'progress') return q.status === 'progress';
-      if (filter === 'notdone') return q.status !== 'done';
-      if (filter === 'done') return q.status === 'done';
-      return true;
+      if (filter === 'progress' && q.status !== 'progress') return false;
+      if (filter === 'notdone' && q.status === 'done') return false;
+      if (filter === 'done' && q.status !== 'done') return false;
+      if (!needle) return true;
+      return (
+        q.title.toLowerCase().includes(needle) ||
+        q.regionName.toLowerCase().includes(needle) ||
+        q.categoryName.toLowerCase().includes(needle) ||
+        (q.currentStep?.toLowerCase().includes(needle) ?? false)
+      );
     });
 
     if (sort === 'story') {
@@ -54,7 +72,7 @@ export function QuestsPanel() {
       byRegion.set(q.regionName, list);
     }
     return [...byRegion.entries()];
-  }, [catFilter, filter, quests, sort]);
+  }, [catFilter, filter, query, quests, sort]);
 
   if (!quests) {
     return <div className="p-4 text-center text-xs text-muted-foreground">Load a save to see quests.</div>;
@@ -69,6 +87,8 @@ export function QuestsPanel() {
 
   return (
     <div className="space-y-3">
+      <SearchField value={query} onChange={setQuery} placeholder="Filter quests or regions…" />
+
       {/* Filter pills */}
       <div className="flex flex-wrap gap-1.5">
         {(
@@ -156,8 +176,16 @@ export function QuestsPanel() {
       </div>
 
       {groups.length === 0 && (
-        <div className="px-1 text-xs text-jade">
-          {filter === 'progress' ? 'No quest currently in progress.' : 'Every quest in the log is done.'}
+        <div className="px-1 text-xs text-muted-foreground">
+          {query.trim()
+            ? 'No quests match that search.'
+            : filter === 'progress'
+              ? 'No quest currently in progress.'
+              : filter === 'done'
+                ? 'No completed quests in this category yet.'
+                : filter === 'notdone'
+                  ? 'Every quest in this category is done.'
+                  : 'No quests match this filter.'}
         </div>
       )}
 
@@ -301,7 +329,7 @@ export function QuestsPanel() {
                                 onClick={() => openMissable(mid)}
                                 className="cursor-pointer rounded border border-brand-dim/50 bg-brand-soft px-2 py-0.5 text-[10px] text-brand outline-none hover:border-brand focus-visible:ring-2 focus-visible:ring-ring"
                               >
-                                Missable: {mid} →
+                                {missableNames.get(mid) ?? mid} →
                               </button>
                             ))}
                           </div>
