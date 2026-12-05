@@ -65,6 +65,12 @@ jobs:
       - name: Test the UI
         if: runner.os == 'Linux'
         run: pnpm test
+      - name: Install Chromium for the UI tests
+        if: runner.os == 'Linux'
+        run: pnpm --filter @pbz/desktop exec playwright install --with-deps chromium
+      - name: UI tests
+        if: runner.os == 'Linux'
+        run: pnpm test:ui
       - name: Build the UI
         run: pnpm build
       - name: Format

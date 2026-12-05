@@ -34,6 +34,7 @@ import { Progress } from '@/components/ui/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
+import { HintTooltip } from '@/components/ui/tooltip';
 import { pickSaveFile } from '@/lib/api';
 import {
   DIFFICULTIES,
@@ -44,7 +45,7 @@ import {
   formatPlayTime,
 } from '@/lib/format';
 import { useApp } from '@/lib/store';
-import { getNextUpcomingPonr, getStoryQuestProgress } from '@/lib/story';
+import { bellEntry, getNextUpcomingPonr, getStoryQuestProgress, levelName } from '@/lib/story';
 import type { QuestItemView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -53,6 +54,7 @@ export function OverviewScreen() {
   const scan = useApp((s) => s.scan);
   const overview = useApp((s) => s.overview);
   const world = useApp((s) => s.world);
+  const showIds = useApp((s) => s.settings.showInternalIds);
   const quests = useApp((s) => s.quests);
   const missables = useApp((s) => s.missables);
   const pending = useApp((s) => s.pending);
@@ -70,6 +72,7 @@ export function OverviewScreen() {
   const openMissable = useApp((s) => s.openMissable);
 
   const story = useMemo(() => getStoryQuestProgress(quests), [quests]);
+  const lastBell = useMemo(() => bellEntry(overview?.lastBellId ?? '', world), [overview?.lastBellId, world]);
   const nextPonr = useMemo(() => getNextUpcomingPonr(missables), [missables]);
 
   const urgentMissables = useMemo(() => {
@@ -258,9 +261,23 @@ export function OverviewScreen() {
                   {overview.slotName}
                 </h1>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Saved {formatPbzStamp(overview.dateTime)} · Region{' '}
-                  <span className="text-foreground/90">{overview.currentLevel || 'Unknown'}</span> · Last bell{' '}
-                  <span className="font-mono text-foreground/85">{overview.lastBellId || '—'}</span>
+                  Saved {formatPbzStamp(overview.dateTime)} · In{' '}
+                  <span className="text-foreground/90">{levelName(overview.currentLevel, world)}</span> · Last bell{' '}
+                  {lastBell?.mapRegion ? (
+                    <HintTooltip label="Show this bell on the map" side="bottom">
+                      <button
+                        type="button"
+                        onClick={() => focusOnMap(lastBell.mapRegion ?? '', lastBell.key)}
+                        className="rounded-sm text-foreground/90 underline decoration-border underline-offset-2 outline-none hover:text-brand hover:decoration-brand focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {lastBell.name}
+                      </button>
+                    </HintTooltip>
+                  ) : (
+                    <span className="font-mono text-foreground/85">
+                      {lastBell?.name ?? (overview.lastBellId || '—')}
+                    </span>
+                  )}
                 </p>
               </div>
 
@@ -459,7 +476,9 @@ export function OverviewScreen() {
                               return (
                                 <div key={cat.id} className="flex items-center justify-between gap-2 text-[11px]">
                                   <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
-                                    {icon && <img src={icon} alt="" className="size-3.5 shrink-0 object-contain" />}
+                                    {icon && (
+                                      <img src={icon} alt="" className="ink-icon size-3.5 shrink-0 object-contain" />
+                                    )}
                                     <span className="truncate">{cat.name}</span>
                                   </span>
                                   <span className={cn('numeric font-medium', catFull ? 'text-jade' : 'text-ochre')}>
@@ -611,9 +630,11 @@ export function OverviewScreen() {
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/80 bg-secondary/45 p-3">
                   <div>
                     <div className="text-xs font-medium">Difficulty</div>
-                    <div className="text-[11px] text-muted-foreground">PBZGameSystem.DifficultModeByte</div>
+                    <div className="text-[11px] text-muted-foreground">
+                      {showIds ? 'PBZGameSystem.DifficultModeByte' : 'Game difficulty for this save'}
+                    </div>
                   </div>
-                  <div className="w-40">
+                  <div className="w-48">
                     <Select
                       disabled={busy}
                       value={String(overview.difficulty)}

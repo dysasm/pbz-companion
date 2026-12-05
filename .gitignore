@@ -5,6 +5,7 @@
 /node_modules
 **/node_modules
 apps/desktop/src-tauri/gen
+.vitest/
 
 # Save files and local backups
 *.sav

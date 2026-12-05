@@ -338,7 +338,7 @@ export function MapCanvas() {
             className="size-2 shrink-0 rounded-full transition-opacity"
             style={{ backgroundColor: color.accent, opacity: on ? 1 : 0.25 }}
           />
-          {icon && <img src={icon} alt="" className="size-4 shrink-0 object-contain" />}
+          {icon && <img src={icon} alt="" className="ink-icon size-4 shrink-0 object-contain" />}
           <span className={cn('truncate', !on && 'line-through')}>{cat.name}</span>
         </span>
         <span
@@ -440,6 +440,7 @@ export function MapCanvas() {
         {/* CENTER PANE: Unobstructed Hand-Painted Map with Original Wuxia Seal Markers */}
         <div
           ref={containerRef}
+          data-map-stage
           data-layout-ok="overflow"
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -757,7 +758,7 @@ export function MapCanvas() {
                 }
               />
             ) : activeQuestPin && activeQuestPin.mapRegion === activeRegion.id ? (
-              <Card className="border-brand-dim/75">
+              <Card data-map-popup="quest" className="border-brand-dim/75">
                 <CardHeader className="pb-2.5">
                   <div className="min-w-0 pr-5">
                     <div className="text-[10px] font-semibold tracking-[0.12em] text-brand uppercase">
@@ -821,7 +822,9 @@ export function MapCanvas() {
                   }}
                   className="grid w-full grid-cols-3"
                 >
-                  <ToggleGroupItem value="missing">Missing ({totalMissingInRegion})</ToggleGroupItem>
+                  <ToggleGroupItem value="missing" className="gap-1 whitespace-nowrap">
+                    Missing <span className="numeric opacity-75">{totalMissingInRegion}</span>
+                  </ToggleGroupItem>
                   <ToggleGroupItem value="all">All</ToggleGroupItem>
                   <ToggleGroupItem value="done">Done</ToggleGroupItem>
                 </ToggleGroup>
@@ -905,12 +908,12 @@ function MarkerInspectorCard({
   const done = entry.status === 'done';
 
   return (
-    <Card>
+    <Card data-map-popup="marker">
       <CardHeader className="items-start px-3.5 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
           {icon && (
             <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-secondary p-1.5">
-              <img src={icon} alt="" className="size-full object-contain" />
+              <img src={icon} alt="" className="ink-icon size-full object-contain" />
             </div>
           )}
           <div className="min-w-0">

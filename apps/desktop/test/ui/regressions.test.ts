@@ -1,0 +1,278 @@
+import { beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { userEvent } from 'vitest/browser';
+import { openDashboard, openEditor, openMap, problems, settle, startApp, viewport } from './harness';
+import { layoutProblems } from './layout';
+
+function must<T>(value: T | null | undefined, what: string): T {
+  expect(value, `expected ${what}`).toBeTruthy();
+  if (value === null || value === undefined) throw new Error(`missing ${what}`);
+  return value;
+}
+
+function button(text: string, scope: ParentNode = document): HTMLButtonElement {
+  return must(
+    [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text),
+    `a "${text}" button`,
+  );
+}
+
+function buttonContaining(text: string, scope: ParentNode = document): HTMLButtonElement {
+  return must(
+    [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes(text)),
+    `a button containing "${text}"`,
+  );
+}
+
+function pressCtrl(key: string, target: EventTarget = document.body) {
+  target.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true }));
+}
+
+describe('UI regressions', () => {
+  let useApp: Awaited<ReturnType<typeof startApp>>['useApp'];
+  let before = 0;
+
+  beforeAll(async () => {
+    ({ useApp } = await startApp({ theme: 'dark' }));
+    await viewport(1280, 800);
+  });
+
+  beforeEach(async () => {
+    // Every test starts from the clean recorded save.
+    if (useApp.getState().save?.dirty) await useApp.getState().discardChanges();
+    await settle();
+    before = problems.length;
+  });
+
+  function noNewProblems() {
+    expect(problems.slice(before)).toEqual([]);
+  }
+
+  test('Inventory "Add ×1" shows the new quantity at once, and undo reverts it', async () => {
+    await openEditor('inventory');
+    await userEvent.click(button('Not Owned'));
+    await settle();
+
+    const row = must(document.querySelector('ul li'), 'an unowned inventory row');
+    const name = must(row.querySelector('.font-medium')?.textContent?.trim(), 'the item name');
+    await userEvent.click(buttonContaining('Add ×1', row));
+    await settle();
+
+    await userEvent.click(button('Owned'));
+    await settle();
+    const input = must(
+      document.querySelector<HTMLInputElement>(`input[aria-label="${CSS.escape(name)} quantity"]`),
+      'the quantity field',
+    );
+    expect(input.value).toBe('1');
+    expect(useApp.getState().save?.canUndo).toBe(true);
+
+    await useApp.getState().undoEdit();
+    await settle();
+    expect(useApp.getState().save?.dirty).toBe(false);
+    noNewProblems();
+  });
+
+  test('Weapons bulk "Max Lv 100" is one undo step, and undo reverts every card', async () => {
+    await openEditor('weapons');
+    const selects = [...document.querySelectorAll<HTMLButtonElement>('button[aria-label^="Select "]')];
+    expect(selects.length).toBeGreaterThanOrEqual(3);
+    const levelsBefore = (useApp.getState().weapons ?? []).slice(0, 2).map((w) => w.level);
+
+    await userEvent.click(must(selects[0], 'the first card checkbox'));
+    await userEvent.click(must(selects[1], 'the second card checkbox'));
+    expect(document.body.textContent).toContain('2 selected');
+    await userEvent.click(buttonContaining('Max Lv 100'));
+    await settle();
+
+    expect(useApp.getState().save?.undoDepth).toBe(1);
+    expect((useApp.getState().weapons ?? []).slice(0, 2).map((w) => w.level)).toEqual([100, 100]);
+
+    await useApp.getState().undoEdit();
+    await settle();
+    expect((useApp.getState().weapons ?? []).slice(0, 2).map((w) => w.level)).toEqual(levelsBefore);
+    expect(useApp.getState().save?.dirty).toBe(false);
+    noNewProblems();
+  });
+
+  test('a stepper shows 0 max charges (not a fallback), and the restored value after undo', async () => {
+    await openEditor('gear');
+    await userEvent.click(button('Medicine'));
+    await settle();
+    const medicine = must(
+      (useApp.getState().gear ?? []).find((g) => g.kind === 'medicine' && g.owned),
+      'an owned medicine',
+    );
+    const selector = `input[aria-label="${CSS.escape(medicine.name)} max charges"]`;
+
+    await useApp.getState().updateGear(medicine.id, 'medicine', medicine.level, 0);
+    await settle();
+    expect(must(document.querySelector<HTMLInputElement>(selector), 'the max charges field').value).toBe('0');
+
+    await useApp.getState().undoEdit();
+    await settle();
+    expect(must(document.querySelector<HTMLInputElement>(selector), 'the max charges field').value).toBe(
+      String(medicine.maxCharges),
+    );
+    noNewProblems();
+  });
+
+  test('Ctrl+Z undoes outside a text field but leaves typing in a field alone', async () => {
+    await openDashboard();
+    const dust = must(useApp.getState().overview?.dust, 'the Dust amount');
+    await useApp.getState().setPlayerResource('Dust', dust + 5);
+    await settle();
+    expect(useApp.getState().save?.undoDepth).toBe(1);
+
+    const field = must(document.querySelector<HTMLInputElement>('#res-dust'), 'the Dust field');
+    field.focus();
+    pressCtrl('z', field);
+    await settle();
+    expect(useApp.getState().save?.undoDepth).toBe(1);
+    field.blur();
+
+    pressCtrl('z');
+    await settle();
+    expect(useApp.getState().save?.undoDepth).toBe(0);
+    expect(useApp.getState().overview?.dust).toBe(dust);
+    noNewProblems();
+  });
+
+  test('map wheel zoom raises no passive-listener warning; Escape closes the inspector; a new region resets zoom', async () => {
+    await openMap('completion');
+    const stage = must(document.querySelector<HTMLElement>('[data-map-stage]'), 'the map stage');
+    const box = stage.getBoundingClientRect();
+    stage.dispatchEvent(
+      new WheelEvent('wheel', {
+        deltaY: -120,
+        clientX: box.left + box.width / 2,
+        clientY: box.top + box.height / 2,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await settle();
+    expect(stage.textContent).toContain('123%');
+
+    const region = useApp.getState().activeMapRegion;
+    const entry = must(
+      useApp.getState().world?.entries.find((e) => e.mapRegion === region && e.u !== null && e.v !== null),
+      'an entry on the map',
+    );
+    useApp.getState().focusOnMap(region, entry.key);
+    await settle();
+    expect(document.querySelector('[data-map-popup="marker"]')).not.toBeNull();
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle();
+    expect(document.querySelector('[data-map-popup="marker"]')).toBeNull();
+
+    const other = must(
+      useApp.getState().world?.mapRegions.find((r) => r.id !== region),
+      'a second map region',
+    );
+    useApp.getState().setActiveMapRegion(other.id);
+    await settle();
+    expect(stage.textContent).toContain('104%');
+    noNewProblems();
+  });
+
+  test('a quest opened from elsewhere lands selected in the Chronicle, with missables named', async () => {
+    const quest = must(
+      useApp.getState().quests?.quests.find((q) => q.missableIds.length > 0),
+      'a quest with a missable',
+    );
+    const missableId = must(quest.missableIds[0], 'a missable id');
+    const missable = must(
+      useApp.getState().missables?.missables.find((m) => m.id === missableId),
+      'the missable',
+    );
+
+    useApp.getState().openQuestInChronicle(quest.id);
+    await settle();
+    expect(useApp.getState().workspaceMode).toBe('chronicle');
+    expect(useApp.getState().selectedQuestId).toBe(quest.id);
+    buttonContaining(missable.name);
+    expect(layoutProblems()).toEqual([]);
+    noNewProblems();
+  });
+
+  test('the map drawer filters quests by text', async () => {
+    await openMap('quests');
+    const search = must(
+      document.querySelector<HTMLInputElement>('input[placeholder="Filter quests or regions…"]'),
+      'the quest filter',
+    );
+    await userEvent.fill(search, 'zzzz-no-such-quest');
+    await settle();
+    expect(document.body.textContent).toContain('No quests match that search.');
+
+    await userEvent.click(must(document.querySelector('button[aria-label="Clear search"]'), 'the clear button'));
+    await settle();
+    expect(search.value).toBe('');
+    noNewProblems();
+  });
+
+  test('the dashboard says "First Playthrough" and uses the shadcn Select for difficulty', async () => {
+    await openDashboard();
+    expect(document.body.textContent).toContain('First Playthrough');
+    expect(document.body.textContent).not.toContain('NG+0');
+    expect(document.querySelector('select')).toBeNull();
+    expect(document.querySelector('[data-slot="select-trigger"][aria-label="Difficulty"]')).not.toBeNull();
+    noNewProblems();
+  });
+
+  test('controls show a pointer, the map a grab hand, and raw JSON the default cursor', async () => {
+    await openEditor('raw');
+    const section = buttonContaining('Player');
+    expect(getComputedStyle(section).cursor).toBe('pointer');
+    await userEvent.click(section);
+    await settle();
+    const pre = must(document.querySelector<HTMLElement>('pre'), 'the raw JSON');
+    expect(pre.textContent).toContain('Dust');
+    expect(getComputedStyle(pre).cursor).toBe('default');
+
+    await openMap('completion');
+    expect(getComputedStyle(must(document.querySelector<HTMLElement>('[data-map-stage]'), 'the map')).cursor).toBe(
+      'grab',
+    );
+    noNewProblems();
+  });
+
+  test('Escape on the close dialog tells the backend the close was cancelled', async () => {
+    await useApp.getState().setPlayerResource('Dust', 1);
+    await settle();
+    const { emit } = await import('@tauri-apps/api/event');
+    const { previewCalls } = await import('@/preview-backend');
+    await emit('window-close-requested', true);
+    await settle();
+    const dialog = must(document.querySelector('[role="dialog"]'), 'the close dialog');
+    expect(dialog.textContent).toContain('Close PBZ Companion?');
+    expect(layoutProblems()).toEqual([]);
+
+    const calls = previewCalls.length;
+    await userEvent.keyboard('{Escape}');
+    await settle();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(previewCalls.slice(calls)).toContain('close_request_cancelled');
+    noNewProblems();
+  });
+
+  test('closing the save disables the save-only editor tabs', async () => {
+    await useApp.getState().closeSave();
+    useApp.getState().setEditorTab('settings');
+    await settle();
+
+    const weapons = must(
+      [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) => b.textContent?.includes('Weapons')),
+      'the Weapons tab',
+    );
+    expect(weapons.disabled).toBe(true);
+    expect(layoutProblems()).toEqual([]);
+
+    const first = must(useApp.getState().scan.saves[0], 'a discovered save');
+    await useApp.getState().openSave(first.path, true);
+    await settle();
+    expect(useApp.getState().save).not.toBeNull();
+    noNewProblems();
+  });
+});
