@@ -400,6 +400,7 @@
     "completeQuests": [
      "RuMengQiZi"
     ],
+    "datedByItem": "AC_BreakRegen",
     "actorTags": [
      {
       "actor": "PBZ_Zhengdaodaying_WP-BP_NPCSpawner_C_UAID_60CF84DCBBBEC5AE02_1705466583",

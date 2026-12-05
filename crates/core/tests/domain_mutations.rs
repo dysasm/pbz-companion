@@ -412,3 +412,74 @@ fn weaver_fix_records_the_finished_tale_like_the_good_path() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn weaver_fix_dates_the_tale_to_when_the_puppet_died() {
+    use pbz_core::json_patch::PatchOp;
+    const QUEST: &str = "/Game/PBZstory/PBZQuest/Simple/RuMengQiZi.RuMengQiZi_C";
+    // (game time of the next quest stamp, expected game time for the tale)
+    for (next_game_time, expected) in [(40_000, 29_935 + 1_797), (31_000, 30_999)] {
+        let (dir, path, cat) = temp_save("weaver-dated");
+        let mut session = SaveSession::open(&path).unwrap();
+        // Two quests the game stamped around the kill, and the talisman the puppet dropped at
+        // 22:03:06, 1797 s after the first stamp. Reloads can rewind game time, so the second
+        // stamp may come sooner than the clock says: the tale must still sort before it.
+        let quest = |cls: &str, dirty: &str| {
+            serde_json::json!({
+                "QuestClass": cls,
+                "QuestBranches": [{"BranchID": "1", "BranchType": "EBranchType::BranchCompleted", "DirtyTime": dirty}],
+                "QuestCompletion": "EQuestCompletion::QC_Succeded",
+                "CompletedBranches": ["1"],
+                "ReachedStateNames": []
+            })
+        };
+        session
+            .apply_to_active(vec![
+                PatchOp::Set {
+                    path: vec!["Narrative".into()],
+                    key: "NarrativeSavedQuests".into(),
+                    val_json: serde_json::json!([
+                        quest("/Game/Q/Before.Before_C", "2026.11.03-21.33.09"),
+                        quest("/Game/Q/After.After_C", "2026.11.04-00.10.00"),
+                    ])
+                    .to_string(),
+                },
+                PatchOp::Set {
+                    path: vec!["Narrative".into()],
+                    key: "QuestGameTimes".into(),
+                    val_json: serde_json::json!([
+                        {"QuestClass": "/Game/Q/Before.Before_C", "GameTime": 29_935},
+                        {"QuestClass": "/Game/Q/After.After_C", "GameTime": next_game_time},
+                    ])
+                    .to_string(),
+                },
+                PatchOp::Set {
+                    path: vec!["Inventory".into(), "AccessoryInfos".into()],
+                    key: "AC_BreakRegen".into(),
+                    val_json: r#"{"CurrentLevel":0,"HasUIRedPoint":false,"DirtyTime":"2026.11.03-22.03.06","AcquiredCycle":0}"#.into(),
+                },
+            ])
+            .unwrap();
+
+        domain::apply_missable_fix(&mut session, &cat, "weaver").unwrap();
+
+        let json = session.active_json().unwrap();
+        let time = json["Narrative"]["QuestGameTimes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["QuestClass"] == QUEST)
+            .unwrap();
+        assert_eq!(time["GameTime"], expected, "next stamp at {next_game_time}");
+        let record = json["Narrative"]["NarrativeSavedQuests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["QuestClass"] == QUEST)
+            .unwrap();
+        for branch in record["QuestBranches"].as_array().unwrap() {
+            assert_eq!(branch["DirtyTime"], "2026.11.03-22.03.06");
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

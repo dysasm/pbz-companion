@@ -632,6 +632,17 @@ pub fn apply_missable_fix(
                     def.name
                 )));
             }
+            let (when, game_time) = fix
+                .dated_by_item
+                .as_deref()
+                .and_then(|item| dated_by_item(json, cat, item))
+                .unwrap_or_else(|| {
+                    let now = json
+                        .pointer("/PBZGameSystem/HasGameTime")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0);
+                    (ts.clone(), now)
+                });
             let branch_ids: Vec<&str> = quest.branches.iter().map(|b| b.id.as_str()).collect();
             let record = serde_json::json!({
                 "QuestClass": quest.cls,
@@ -640,7 +651,7 @@ pub fn apply_missable_fix(
                     .map(|id| serde_json::json!({
                         "BranchID": id,
                         "BranchType": "EBranchType::BranchCompleted",
-                        "DirtyTime": ts,
+                        "DirtyTime": when,
                     }))
                     .collect::<Vec<_>>(),
                 "QuestCompletion": "EQuestCompletion::QC_Succeded",
@@ -652,10 +663,6 @@ pub fn apply_missable_fix(
                 val_json: serde_json::to_string(&record)?,
             });
             if !has_class("/Narrative/QuestGameTimes") {
-                let game_time = json
-                    .pointer("/PBZGameSystem/HasGameTime")
-                    .cloned()
-                    .unwrap_or_else(|| Value::from(0));
                 ops.push(PatchOp::Push {
                     path: vec!["Narrative".into(), "QuestGameTimes".into()],
                     val_json: serde_json::to_string(
@@ -670,4 +677,84 @@ pub fn apply_missable_fix(
     let n = ops.len();
     session.apply_to_active(ops)?;
     Ok(n)
+}
+
+const PBZ_TIME_FORMAT: &str = "%Y.%m.%d-%H.%M.%S";
+
+fn parse_pbz_time(s: &str) -> Option<chrono::NaiveDateTime> {
+    chrono::NaiveDateTime::parse_from_str(s, PBZ_TIME_FORMAT).ok()
+}
+
+/// When `item` was obtained, as the save's timestamp text and the game time (play seconds) the
+/// game would have stamped then. `None` if the save doesn't own the item or its time is unreadable.
+fn dated_by_item(json: &Value, cat: &Catalog, item: &str) -> Option<(String, i64)> {
+    let table = cat.table_for_item_id(item);
+    let rec = json.pointer("/Inventory")?.get(table)?.get(item)?;
+    let when = ["FirstAddTime", "DirtyTime", "DateTime"]
+        .iter()
+        .find_map(|k| rec.get(*k).and_then(Value::as_str))?;
+    let at = parse_pbz_time(when)?;
+    Some((when.to_string(), estimate_game_time(json, at)))
+}
+
+/// Converts a wall-clock moment into the game time the game would have recorded then.
+///
+/// The game stamps a quest's `QuestGameTimes` entry at every branch change, so each quest gives
+/// an exact (latest branch `DirtyTime`, `GameTime`) pair, and the slot itself gives
+/// (`DateTimeString`, `HasGameTime`). Game time runs with the clock while playing, so the
+/// estimate is the last pair before `at` plus the time elapsed since; reloading a save rewinds
+/// game time but not the clock, so it never reaches the first pair after `at`.
+fn estimate_game_time(json: &Value, at: chrono::NaiveDateTime) -> i64 {
+    let game_times: HashMap<&str, i64> = json
+        .pointer("/Narrative/QuestGameTimes")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|r| {
+                    Some((r.get("QuestClass")?.as_str()?, r.get("GameTime")?.as_i64()?))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut pairs: Vec<(chrono::NaiveDateTime, i64)> = json
+        .pointer("/Narrative/NarrativeSavedQuests")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|r| {
+                    let gt = *game_times.get(r.get("QuestClass")?.as_str()?)?;
+                    let dt = r
+                        .get("QuestBranches")?
+                        .as_array()?
+                        .iter()
+                        .filter_map(|b| parse_pbz_time(b.get("DirtyTime")?.as_str()?))
+                        .max()?;
+                    Some((dt, gt))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let slot_pair = json
+        .pointer("/PBZGameSystem/DateTimeString")
+        .and_then(Value::as_str)
+        .and_then(parse_pbz_time)
+        .zip(
+            json.pointer("/PBZGameSystem/HasGameTime")
+                .and_then(Value::as_i64),
+        );
+    pairs.extend(slot_pair);
+
+    let prev = pairs
+        .iter()
+        .filter(|(dt, _)| *dt <= at)
+        .max_by_key(|(dt, _)| *dt);
+    let next = pairs
+        .iter()
+        .filter(|(dt, _)| *dt > at)
+        .min_by_key(|(dt, _)| *dt);
+    let estimate = match prev {
+        Some((dt, gt)) => gt + (at - *dt).num_seconds().max(0),
+        None => next.map_or(0, |(_, gt)| gt - 1),
+    };
+    next.map_or(estimate, |(_, gt)| estimate.min(gt - 1)).max(0)
 }

@@ -245,6 +245,10 @@ pub struct MissableFix {
     /// Catalog quest ids the fix records as succeeded, with every branch completed.
     #[serde(default, rename = "completeQuests")]
     pub complete_quests: Vec<String>,
+    /// An item the game hands out when the quest would have finished. Its record's time dates
+    /// the completed quest, so the journal sorts it where it happened instead of at the top.
+    #[serde(default, rename = "datedByItem")]
+    pub dated_by_item: Option<String>,
     /// Tags a level actor's `EventPipeline.ComponentInfoJson` entry must carry.
     #[serde(default, rename = "actorTags")]
     pub actor_tags: Vec<ActorTagsFix>,
