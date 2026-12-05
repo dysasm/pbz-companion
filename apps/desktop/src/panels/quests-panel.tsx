@@ -1,3 +1,4 @@
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { SearchField } from '@/components/fields';
 import { QuestCategoryBadge, getQuestCategoryStyle } from '@/components/quest-category-badge';
@@ -252,6 +253,11 @@ export function QuestsPanel() {
                       >
                         {QLABEL[q.status]}
                       </span>
+                      {open ? (
+                        <ChevronDown className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                      ) : (
+                        <ChevronRight className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                      )}
                     </button>
 
                     {open && (

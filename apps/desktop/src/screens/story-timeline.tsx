@@ -80,10 +80,16 @@ export function StoryTimeline() {
   const focusQuestPin = useApp((s) => s.focusQuestPin);
   const focusOnMap = useApp((s) => s.focusOnMap);
 
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilterState] = useState<Filter>('all');
   const [gateOpen, setGateOpen] = useState<Record<string, boolean>>({});
-  const [showPassed, setShowPassed] = useState(false);
   const [openItems, setOpenItems] = useState<Set<string>>(() => new Set());
+
+  // A filter is a request to see those items, so it opens every gate holding one; picking a
+  // filter forgets gates folded or opened by hand under the previous one.
+  function setFilter(next: Filter) {
+    setFilterState(next);
+    setGateOpen({});
+  }
 
   const ponrs = missables?.pointsOfNoReturn ?? [];
   const items = missables?.missables ?? [];
@@ -103,15 +109,14 @@ export function StoryTimeline() {
     if (!highlightMissableId) return;
     const item = items.find((m) => m.id === highlightMissableId);
     if (!item) return;
-    setFilter('all');
+    setFilterState('all');
     setGateOpen((prev) => ({ ...prev, [item.ponr]: true }));
-    if (ponrs.some((p) => p.id === item.ponr && p.passed)) setShowPassed(true);
     setOpenItems((prev) => new Set(prev).add(item.id));
     const timer = setTimeout(() => {
       document.getElementById(`missable-${item.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 60);
     return () => clearTimeout(timer);
-  }, [highlightMissableId, items, ponrs]);
+  }, [highlightMissableId, items]);
 
   useEffect(() => {
     if (chronicleAnchor !== 'ending') return;
@@ -193,7 +198,7 @@ export function StoryTimeline() {
 
   function gate(p: PonrView) {
     const isNext = p.id === nextGate?.id;
-    const isOpen = gateOpen[p.id] ?? isNext; // the next gate starts open
+    const isOpen = gateOpen[p.id] ?? (isNext || filter !== 'all'); // the next gate starts open
     return (
       <Gate
         key={p.id}
@@ -236,7 +241,18 @@ export function StoryTimeline() {
               ) : (
                 'Every point of no return is behind you.'
               )}
-              {missedTotal > 0 && <span className="text-bad-strong"> {missedTotal} missed so far.</span>}
+              {missedTotal > 0 && (
+                <>
+                  {' '}
+                  <button
+                    type="button"
+                    onClick={() => setFilter('missed')}
+                    className="cursor-pointer rounded-sm text-bad-strong underline decoration-cinnabar/40 underline-offset-2 outline-none hover:decoration-cinnabar focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {missedTotal} missed so far.
+                  </button>
+                </>
+              )}
             </p>
           </div>
           <ToggleGroup
@@ -256,17 +272,7 @@ export function StoryTimeline() {
         <JourneyStrip milestones={overview.ending.milestones} />
 
         <ol className="pbz-timeline" aria-label="Points of no return in story order">
-          {passedGates.length > 0 && (
-            <BehindYou
-              gates={passedGates}
-              items={items}
-              filter={filter}
-              open={showPassed}
-              onToggle={() => setShowPassed((v) => !v)}
-              renderRow={row}
-            />
-          )}
-          {showPassed && passedGates.map(gate)}
+          {passedGates.map(gate)}
           <HereMarker />
           {aheadGates.map(gate)}
           <EndingNode ending={overview.ending} />
@@ -329,93 +335,6 @@ function HereMarker() {
   );
 }
 
-function BehindYou({
-  gates,
-  items,
-  filter,
-  open,
-  onToggle,
-  renderRow,
-}: {
-  gates: PonrView[];
-  items: MissableItemView[];
-  filter: Filter;
-  open: boolean;
-  onToggle: () => void;
-  renderRow: (m: MissableItemView) => ReactNode;
-}) {
-  const ids = new Set(gates.map((g) => g.id));
-  const missed = items.filter((m) => ids.has(m.ponr) && isMissed(m));
-  const fixable = missed.filter((m) => m.canFix).length;
-  // Folded, the card keeps what was missed in view (that is where the fixes are), grouped by gate.
-  const groups = open
-    ? []
-    : gates
-        .map((g) => ({ gate: g, rows: items.filter((m) => m.ponr === g.id && isMissed(m) && matches(filter, m)) }))
-        .filter((g) => g.rows.length > 0);
-
-  return (
-    <li className="relative pb-4 pl-7" data-behind>
-      <span
-        className={cn(
-          'absolute top-3.5 left-0 size-3.5 rounded-full border-2',
-          missed.length > 0 ? 'border-cinnabar bg-bad-soft' : 'border-muted-foreground/50 bg-secondary',
-        )}
-      />
-      <div
-        className={cn(
-          'rounded-xl border bg-card/70 shadow-xs',
-          missed.length > 0 ? 'border-cinnabar/35' : 'border-border',
-        )}
-      >
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={onToggle}
-          className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-4 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <Lock className="size-4 shrink-0 text-muted-foreground" />
-          <div className="min-w-0 flex-1">
-            <div className="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-              Behind you
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-semibold text-foreground/85">
-                {gates.length} {gates.length === 1 ? 'point' : 'points'} of no return passed
-              </span>
-              {missed.length > 0 ? (
-                <Badge variant="bad">
-                  {missed.length} missed{fixable > 0 ? ` · ${fixable} fixable` : ''}
-                </Badge>
-              ) : (
-                <Badge variant="ok">Nothing missed</Badge>
-              )}
-            </div>
-          </div>
-          <span className="shrink-0 text-[11px] text-muted-foreground">{open ? 'Hide gates' : 'Show gates'}</span>
-          {open ? (
-            <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
-          ) : (
-            <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-          )}
-        </button>
-        {groups.length > 0 && (
-          <div className="space-y-3 border-t border-border/70 px-4 pt-3 pb-3.5">
-            {groups.map(({ gate, rows }) => (
-              <div key={gate.id} className="space-y-1.5">
-                <div className="text-[11px] text-muted-foreground">
-                  After <span className="text-foreground/80">{gate.name}</span>
-                </div>
-                {rows.map(renderRow)}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </li>
-  );
-}
-
 function Gate({
   ponr,
   items,
@@ -437,17 +356,19 @@ function Gate({
   if (filter !== 'all' && visible.length === 0) return null;
 
   const missed = items.filter(isMissed);
+  const fixable = missed.filter((m) => m.canFix).length;
   const open = items.filter((m) => m.status !== 'done' && !isMissed(m));
   const done = items.length - open.length - missed.length;
-  // A folded passed gate still shows what was missed there: that is where the fixes live.
-  const alwaysShown = !isOpen && ponr.passed ? visible.filter(isMissed) : [];
-  const shown = isOpen ? visible : alwaysShown;
+  // Folded, a gate is its header alone (the counts stay there); open, it shows its note and items.
+  const hasBody = Boolean(ponr.note) || visible.length > 0;
 
   let status: ReactNode;
   if (ponr.passed) {
     status =
       missed.length > 0 ? (
-        <Badge variant="bad">Passed · {missed.length} missed</Badge>
+        <Badge variant="bad">
+          Passed · {missed.length} missed{fixable > 0 ? ` · ${fixable} fixable` : ''}
+        </Badge>
       ) : (
         <Badge variant="secondary">Passed</Badge>
       );
@@ -481,9 +402,11 @@ function Gate({
       >
         <button
           type="button"
-          aria-expanded={isOpen}
+          aria-expanded={hasBody ? isOpen : undefined}
+          aria-label={`${isOpen ? 'Fold' : 'Open'} ${ponr.name}`}
+          disabled={!hasBody}
           onClick={onToggle}
-          className="flex w-full cursor-pointer items-start gap-2.5 rounded-xl px-4 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex w-full cursor-pointer items-start gap-2.5 rounded-xl px-4 py-3 text-left outline-none hover:bg-accent/30 focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:hover:bg-transparent"
         >
           {ponr.passed ? (
             <Lock className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
@@ -501,8 +424,12 @@ function Gate({
                 {ponr.name}
               </span>
               {ponr.minor && (
-                <Badge variant="outline" className="text-[10px]">
-                  One quest only
+                <Badge
+                  variant="outline"
+                  className="text-[10px]"
+                  title="Only one quest's step closes here; the rest of the region stays open"
+                >
+                  Closes one quest
                 </Badge>
               )}
               {status}
@@ -520,17 +447,20 @@ function Gate({
                 </>
               )}
             </div>
-            {isOpen && ponr.note && <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{ponr.note}</p>}
           </div>
-          {isOpen ? (
-            <ChevronDown className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          ) : (
-            <ChevronRight className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          )}
+          {hasBody &&
+            (isOpen ? (
+              <ChevronDown className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            ) : (
+              <ChevronRight className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            ))}
         </button>
 
-        {shown.length > 0 && (
-          <div className="space-y-1.5 border-t border-border/70 px-4 pt-3 pb-3.5">{shown.map(renderRow)}</div>
+        {isOpen && hasBody && (
+          <div className="space-y-2 border-t border-border/70 px-4 pt-3 pb-3.5">
+            {ponr.note && <p className="text-xs leading-relaxed text-muted-foreground">{ponr.note}</p>}
+            {visible.length > 0 && <div className="space-y-1.5">{visible.map(renderRow)}</div>}
+          </div>
         )}
       </div>
     </li>
@@ -610,6 +540,11 @@ function MissableRow({
         >
           {MISS_LABEL[m.status]}
         </Badge>
+        {open ? (
+          <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+        ) : (
+          <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+        )}
       </button>
 
       {open && (
