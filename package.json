@@ -9,7 +9,7 @@
   },
   "scripts": {
     "build": "pnpm -r build",
-    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm check:rust",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm test:ui && pnpm build && pnpm check:rust",
     "check:rust": "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace",
     "desktop": "pnpm --filter @pbz/desktop tauri dev",
     "desktop:build": "pnpm --filter @pbz/desktop tauri build",
@@ -17,7 +17,10 @@
     "format": "biome format --write .",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
+    "preview:ui": "pnpm --filter @pbz/desktop exec vite build --mode preview && pnpm --filter @pbz/desktop exec vite preview --mode preview",
+    "readme:images": "PBZ_README_IMAGES=1 pnpm --filter @pbz/desktop test:ui test/ui/readme",
     "test": "pnpm -r test",
+    "test:ui": "pnpm --filter @pbz/desktop test:ui",
     "typecheck": "pnpm -r typecheck"
   },
   "devDependencies": {

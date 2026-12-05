@@ -6,8 +6,11 @@ PBZ Companion: a Tauri 2 companion and save editor for Phantom Blade Zero. `crat
 
 A change is done when `pnpm check` passes, and not before; say which checks ran:
 
-- `pnpm check`: Biome lint & format, TypeScript, unit tests, production build, and Rust fmt, Clippy, and tests.
-- Bug fixes get a regression test that fails without the fix (in `crates/core` tests for save logic or `apps/desktop/test` for UI state).
+- `pnpm check`: Biome lint & format, TypeScript, unit tests, the browser UI tests (`pnpm test:ui`), production build, and Rust fmt, Clippy, and tests.
+- For a UI change, the UI tests of the screens it touches (`pnpm test:ui test/ui/<file>`) and a look at their fresh screenshots under `apps/desktop/test/ui/__screenshots__/`; name the screenshots you looked at.
+- Bug fixes get a regression test that fails without the fix: `crates/core` tests for save logic, `apps/desktop/test` for store and component state, `apps/desktop/test/ui/regressions.test.ts` for behaviour in the running UI.
+
+Screenshot baselines change only on purpose (`pnpm test:ui -u`), and the commit says which changed and why. Never loosen a layout check or a pixel threshold to make a test pass; find the layout bug.
 
 ## Building the Windows app
 
@@ -15,7 +18,7 @@ From WSL or Linux, `pnpm desktop:win` (`scripts/build-windows.sh`) is the only b
 
 ## Resources
 
-The WSL machine has about 15 GiB of RAM shared with the user's editor. Run Rust builds under `systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0` with `-j 4`.
+The WSL machine has about 15 GiB of RAM shared with the user's editor. Run Rust builds under `systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0` with `-j 4`; the UI tests already cap themselves at two browsers.
 
 ## Components
 

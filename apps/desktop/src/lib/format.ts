@@ -52,3 +52,22 @@ export const DIFFICULTIES: Array<{ value: number; label: string }> = [
 export function difficultyLabel(val: number): string {
   return DIFFICULTIES.find((d) => d.value === val)?.label ?? `Difficulty ${val}`;
 }
+
+const SUBCATEGORY_LABELS: Record<string, string> = {
+  收集与记录: 'Collections & Records',
+  其他物品: 'Miscellaneous',
+  钥匙与机关: 'Keys & Mechanisms',
+  '外观组成资产（非可解锁物品）': 'Outfit Parts',
+  任务道具: 'Quest Items',
+  强化材料: 'Upgrade Materials',
+  书页: 'Pages',
+  宝藏: 'Treasures',
+  完整套装: 'Outfits',
+  返还道具: 'Upgrade Refunds',
+  碎片: 'Shards',
+};
+
+/** English label for a catalog inventory subcategory (the game data names them in Chinese). */
+export function subcategoryLabel(subcategory: string): string {
+  return SUBCATEGORY_LABELS[subcategory] ?? subcategory;
+}

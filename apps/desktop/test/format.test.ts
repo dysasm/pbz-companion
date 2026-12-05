@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { difficultyLabel, formatBytes, formatPbzStamp, formatPlayTime } from '../src/lib/format';
+import { difficultyLabel, formatBytes, formatPbzStamp, formatPlayTime, subcategoryLabel } from '../src/lib/format';
 
 describe('format helpers', () => {
   it('formats play time cleanly', () => {
@@ -22,5 +22,13 @@ describe('format helpers', () => {
   it('maps difficulty labels', () => {
     expect(difficultyLabel(3)).toBe('Hellwalker (Extreme)');
     expect(difficultyLabel(4)).toBe('Nightmare');
+  });
+});
+
+describe('subcategoryLabel', () => {
+  it('translates the catalog subcategories and passes unknown ones through', () => {
+    expect(subcategoryLabel('强化材料')).toBe('Upgrade Materials');
+    expect(subcategoryLabel('外观组成资产（非可解锁物品）')).toBe('Outfit Parts');
+    expect(subcategoryLabel('Something new')).toBe('Something new');
   });
 });

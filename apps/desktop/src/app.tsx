@@ -140,7 +140,7 @@ function AppShell() {
       ) : !desktop ? (
         <DesktopRequired />
       ) : (
-        <div className="relative flex h-svh w-full flex-col overflow-hidden bg-background">
+        <div id="app" className="relative flex h-svh w-full flex-col overflow-hidden bg-background">
           <CommandBar />
 
           <main className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">

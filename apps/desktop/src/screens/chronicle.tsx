@@ -305,7 +305,7 @@ export function ChronicleScreen() {
                 <div
                   key={cond.id}
                   className={cn(
-                    'flex flex-col justify-between gap-2.5 rounded-xl border p-3.5 text-xs',
+                    'flex flex-col gap-2.5 rounded-xl border p-3.5 text-xs',
                     cond.met ? 'border-ok/35 bg-ok-soft/25' : 'border-border bg-secondary/55',
                   )}
                 >

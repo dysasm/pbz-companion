@@ -192,6 +192,10 @@
   summary {
     cursor: pointer;
   }
+  /* The game's ink icons are pale on purpose; darken them on light surfaces. */
+  .light .ink-icon {
+    filter: invert(0.82);
+  }
   ::selection {
     background: color-mix(in srgb, var(--brand) 30%, transparent);
   }

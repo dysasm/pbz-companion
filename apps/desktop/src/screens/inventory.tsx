@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { subcategoryLabel } from '@/lib/format';
 import { useApp } from '@/lib/store';
 import type { InventoryEntryView } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -33,7 +34,7 @@ export function InventoryScreen() {
     for (const item of inventory) {
       if (item.subcategory) set.add(item.subcategory);
     }
-    return [...set].sort();
+    return [...set].sort((a, b) => subcategoryLabel(a).localeCompare(subcategoryLabel(b)));
   }, [inventory]);
 
   const rows = useMemo(() => {
@@ -125,7 +126,7 @@ export function InventoryScreen() {
             <SelectItem value="all">Every subcategory</SelectItem>
             {subcats.map((s) => (
               <SelectItem key={s} value={s}>
-                {s}
+                {subcategoryLabel(s)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -275,8 +276,8 @@ function InventoryRow({
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium">{item.name}</span>
             {item.subcategory && (
-              <Badge variant="outline" className="text-[10px]">
-                {item.subcategory}
+              <Badge variant="outline" className="text-[10px]" title={item.subcategory}>
+                {subcategoryLabel(item.subcategory)}
               </Badge>
             )}
             {showIds && <span className="font-mono text-[10px] text-muted-foreground">{item.id}</span>}

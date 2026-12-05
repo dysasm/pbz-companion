@@ -174,7 +174,7 @@ export function CompletionPanel({ hideRegionChips = false }: { hideRegionChips?:
                   <img
                     src={icon}
                     alt=""
-                    className="row-span-2 size-6 object-contain drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]"
+                    className="ink-icon row-span-2 size-6 object-contain dark:drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]"
                   />
                 ) : (
                   <span className="row-span-2 size-6" />
