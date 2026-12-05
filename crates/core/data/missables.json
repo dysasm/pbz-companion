@@ -146,7 +146,13 @@
     "text": "Adds the Blessed Jade Pendant."
    },
    "source": "Mutually exclusive outcomes of Yu'er's Flesh Lily tale (AC_RandomDrink vs I_06003).",
-   "ponr": "crimson-boss"
+   "ponr": "crimson-boss",
+   "ready": {
+    "allTags": [
+     "xg.玉儿.给玉儿血肉花"
+    ],
+    "text": "You gave Yu'er the Flesh Lily in time: finish her storyline in Pangzhen to receive the Blessed Jade Pendant."
+   }
   },
   {
    "id": "feather-bow",
@@ -687,7 +693,10 @@
      "ddsd.柳义.任务死亡",
      "ddsd.柳义.未开笼子死亡"
     ],
-    "text": "Liu Yi died, so the Ink Cut is gone."
+    "text": "Liu Yi died before his quest was completed, so the Ink Cut is gone.",
+    "noneTags": [
+     "ddsd.柳义.完成任务"
+    ]
    },
    "fix": {
     "items": [
@@ -716,12 +725,13 @@
    },
    "missed": {
     "allTags": [
-     "fjzl.三头魔偶.死亡"
+     "fjzl.三头魔偶.死亡",
+     "fjzl.三头魔偶.击杀成就计数"
     ],
     "noneTags": [
      "fjzl.三头魔偶.p3"
     ],
-    "text": "It died without reaching its third phase."
+    "text": "The return fight ended without reaching its third phase."
    },
    "fix": {
     "items": [

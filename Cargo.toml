@@ -6,34 +6,46 @@ default-members = ["crates/core", "apps/desktop/src-tauri"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.99"
+rust-version = "1.100"
 repository = "https://github.com/dysasm/pbz-companion"
 
 [workspace.dependencies]
 pbz-core = { path = "crates/core" }
-aes-gcm = "0.10.3"
-chrono = { version = "0.4.44", default-features = false, features = ["std", "clock"] }
-flate2 = "1.1.9"
+aes-gcm = "0.11.1"
+chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
+flate2 = "1.1.11"
 oozextract = "0.5.7"
-rand = "0.8.5"
-serde = { version = "1.0.228", features = ["derive"] }
-serde_json = "1.0.149"
-sha2 = "0.10.9"
-tauri = { version = "2.10.3", features = [] }
-tauri-build = { version = "2.5.6", features = [] }
-tauri-plugin-dialog = "2.6.0"
-thiserror = "2.0.18"
-walkdir = "2.5.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.3"
+tauri = { version = "2.13.0", features = [] }
+tauri-build = { version = "2.8.0", features = [] }
+tauri-plugin-dialog = "2.9.0"
+thiserror = "2.0.21"
+walkdir = "2.5.1"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+
+# Opening or writing a PBZS save decompresses Oodle Kraken slots and verifies
+# AES-256-GCM tags. Unoptimized dev builds spend seconds per slot; compiling
+# dependencies and pbz-core at opt-level 3 keeps `pnpm desktop` snappy.
 [profile.dev.package."*"]
 opt-level = 3
 
 [profile.dev.package.pbz-core]
 opt-level = 3
 
+# Release builds, after Tauri's size guide (v2.tauri.app/concept/size): one
+# codegen unit and fat LTO let LLVM optimize across crates, and strip drops
+# symbols. Panics keep unwinding so an error inside a command fails that
+# command instead of terminating the app with unsaved edits.
 [profile.release]
 codegen-units = 1
 lto = "fat"

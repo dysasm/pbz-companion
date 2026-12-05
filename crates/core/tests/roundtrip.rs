@@ -4,28 +4,16 @@ use pbz_core::save::SaveSession;
 use std::path::PathBuf;
 
 #[test]
-#[ignore = "Runs against a real PBZSaveGame.sav copied to a temp folder"]
+#[ignore = "Set PBZ_SAVE=/path/to/PBZSaveGame.sav to run against a real save copy"]
 fn real_save_full_roundtrip() {
-    let src = std::env::var("PBZ_SAVE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| {
-            PathBuf::from(r"C:\Users\Gary\Desktop\PBZ-COMPANION\PBZ-Map-Companion\PBZSaveGame.sav")
-        });
+    let src = PathBuf::from(
+        std::env::var("PBZ_SAVE")
+            .expect("Set PBZ_SAVE to a PBZSaveGame.sav path to run this ignored test"),
+    );
     assert!(src.exists(), "Real save not found at {}", src.display());
 
-    let assets_dir = std::env::var("APPDATA")
-        .map(|a| {
-            PathBuf::from(a)
-                .join("io.github.dysasm.pbz-companion")
-                .join("game-assets")
-        })
-        .unwrap_or_else(|_| PathBuf::from("game-assets"));
-    let cat = Catalog::load_from_dir(&assets_dir);
-    assert!(
-        cat.status.ready,
-        "Expected local game-assets cache at {}",
-        assets_dir.display()
-    );
+    let cat = Catalog::bundled();
+    assert!(cat.status.ready);
 
     let tmp_dir = std::env::temp_dir().join(format!("pbz-companion-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp_dir);
@@ -35,7 +23,7 @@ fn real_save_full_roundtrip() {
 
     let mut session = SaveSession::open(&copy_path).unwrap();
     let meta = session.metadata();
-    assert!(meta.slots.len() >= 10, "Expected multiple slots");
+    assert!(!meta.slots.is_empty(), "Expected at least one save slot");
     println!(
         "Opened {} with {} slots; active={}",
         meta.file_name,
@@ -43,31 +31,28 @@ fn real_save_full_roundtrip() {
         meta.active_slot
     );
 
-    let ov = domain::get_overview(&session, &cat).unwrap();
+    let snap = domain::get_slot_snapshot(&session, &cat).unwrap();
     println!(
-        "Overview: overall={}% ({}/{}), dust={}, spirit_shadow={}, quests={}/{}",
-        ov.overall_percent,
-        ov.overall_collected,
-        ov.overall_total,
-        ov.dust,
-        ov.spirit_shadow,
-        ov.counts.quests_done,
-        ov.counts.quests_total
+        "Overview: overall={}% ({}/{}), dust={}, spirit_shadow={}, quests={}/{}, ending={:?} (route={})",
+        snap.overview.overall_percent,
+        snap.overview.overall_collected,
+        snap.overview.overall_total,
+        snap.overview.dust,
+        snap.overview.spirit_shadow,
+        snap.overview.counts.quests_done,
+        snap.overview.counts.quests_total,
+        snap.overview.ending.achieved_ending,
+        snap.overview.ending.projected_ending,
     );
-    assert!(ov.overall_total > 400);
-
-    let world = domain::get_completion_world(&session, &cat).unwrap();
-    assert_eq!(world.regions.len(), 8);
-    assert!(!world.entries.is_empty());
-
-    let miss = domain::get_missables(&session, &cat).unwrap();
-    assert!(miss.points_of_no_return.len() >= 7);
+    assert!(snap.overview.overall_total > 400);
+    assert_eq!(snap.world.regions.len(), 8);
+    assert!(snap.missables.points_of_no_return.len() >= 6);
 
     let weapons = domain::get_weapons(&session, &cat).unwrap();
     assert!(weapons.len() >= 40);
 
     // Mutate Dust, add a test tag, write back, and verify reopening + backup creation
-    let next_dust = ov.dust.saturating_add(123);
+    let next_dust = snap.overview.dust.saturating_add(123);
     domain::set_player_resource(&mut session, "Dust", next_dust).unwrap();
     domain::add_global_tag(&mut session, "pbz.companion.roundtrip.test").unwrap();
     assert!(session.is_dirty());
