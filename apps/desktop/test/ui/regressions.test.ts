@@ -204,15 +204,35 @@ describe('UI regressions', () => {
     expect(gate.textContent).toContain('Next point of no return');
     expect(gate.previousElementSibling?.hasAttribute('data-here')).toBe(true);
 
-    // Passed gates fold into one "Behind you" card that still lists every missed item.
-    const behind = must(document.querySelector('[data-behind]'), 'the Behind you card');
-    const passedIds = new Set(ponrs.filter((p) => p.passed).map((p) => p.id));
-    for (const p of passedIds) expect(document.querySelector(`[data-gate="${p}"]`)).toBeNull();
-    const missed = (useApp.getState().missables?.missables ?? []).filter(
-      (m) => passedIds.has(m.ponr) && (m.status === 'missed' || m.status === 'late'),
-    );
+    // Every other gate starts folded, and folded means the header alone: no note, no items.
+    const all = must(useApp.getState().missables, 'missables').missables;
+    for (const p of ponrs.filter((g) => g.id !== next.id)) {
+      const folded = must(document.querySelector<HTMLElement>(`[data-gate="${p.id}"]`), `gate ${p.id}`);
+      const toggle = must(folded.querySelector<HTMLButtonElement>('button[aria-expanded]'), `toggle of ${p.id}`);
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(folded.querySelectorAll('[id^="missable-"]').length).toBe(0);
+      if (p.note) expect(folded.textContent).not.toContain(p.note);
+
+      // Opening it shows its note and all of its items; folding it hides them again.
+      await userEvent.click(toggle);
+      const rows = all.filter((m) => m.ponr === p.id);
+      expect(folded.querySelectorAll('[id^="missable-"]').length).toBe(rows.length);
+      if (p.note) expect(folded.textContent).toContain(p.note);
+      await userEvent.click(toggle);
+      expect(folded.querySelectorAll('[id^="missable-"]').length).toBe(0);
+    }
+
+    // "N missed so far" switches to the Missed filter, which opens every gate holding a missed item.
+    const missed = all.filter((m) => m.status === 'missed' || m.status === 'late');
     expect(missed.length).toBeGreaterThan(0);
-    for (const m of missed) expect(behind.querySelector(`#missable-${CSS.escape(m.id)}`)).not.toBeNull();
+    await userEvent.click(buttonContaining(`${missed.length} missed so far`));
+    await settle();
+    for (const m of missed) expect(document.getElementById(`missable-${m.id}`)).not.toBeNull();
+    expect(document.querySelectorAll('[id^="missable-"]').length).toBe(missed.length);
+    await userEvent.click(
+      buttonContaining('All', must(document.querySelector('[aria-label="Filter missables"]'), 'the filter')),
+    );
+    await settle();
     expect(document.querySelector('[data-ending]')).not.toBeNull();
     expect(layoutProblems()).toEqual([]);
     noNewProblems();
