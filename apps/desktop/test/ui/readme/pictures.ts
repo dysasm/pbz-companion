@@ -8,8 +8,8 @@ export const PICTURES: Screen[] = [
   { name: 'dashboard', kind: 'dashboard' },
   { name: 'map-completion', kind: 'map', tab: 'completion' },
   { name: 'map-quests', kind: 'map', tab: 'quests' },
-  { name: 'chronicle-endings', kind: 'chronicle', tab: 'endings' },
-  { name: 'chronicle-missables', kind: 'chronicle', tab: 'missables' },
+  { name: 'chronicle-timeline', kind: 'chronicle', tab: 'timeline' },
+  { name: 'chronicle-quests', kind: 'chronicle', tab: 'quests' },
   { name: 'editor-weapons', kind: 'editor', tab: 'weapons' },
   { name: 'editor-inventory', kind: 'editor', tab: 'inventory' },
 ];

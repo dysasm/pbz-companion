@@ -224,32 +224,41 @@ export function OverviewScreen() {
                   {overview.cycleCount === 0 ? 'First Playthrough' : `NG+${overview.cycleCount}`}
                 </Badge>
                 <Badge variant="secondary">{difficultyLabel(overview.difficulty)}</Badge>
-                {overview.ending.achievedEnding ? (
-                  <Badge
-                    variant={
-                      overview.ending.achievedEndingKind === 'true'
-                        ? 'ok'
-                        : overview.ending.achievedEndingKind === 'alternate'
-                          ? 'warn'
-                          : 'secondary'
-                    }
+                <HintTooltip label="See what decides the ending" side="bottom">
+                  <button
+                    type="button"
+                    aria-label="See what decides the ending"
+                    onClick={() => openChronicle('timeline', 'ending')}
+                    className="rounded-md outline-none hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    Ending · {overview.ending.achievedEnding}
-                    {overview.ending.achievedEndingKind === 'true' ? ' (True)' : ''}
-                  </Badge>
-                ) : (
-                  <Badge
-                    variant={
-                      overview.ending.projectedEndingKind === 'true'
-                        ? 'ok'
-                        : overview.ending.projectedEndingKind === 'alternate'
-                          ? 'warn'
-                          : 'secondary'
-                    }
-                  >
-                    Route · {overview.ending.projectedEnding}
-                  </Badge>
-                )}
+                    {overview.ending.achievedEnding ? (
+                      <Badge
+                        variant={
+                          overview.ending.achievedEndingKind === 'true'
+                            ? 'ok'
+                            : overview.ending.achievedEndingKind === 'alternate'
+                              ? 'warn'
+                              : 'secondary'
+                        }
+                      >
+                        Ending · {overview.ending.achievedEnding}
+                        {overview.ending.achievedEndingKind === 'true' ? ' (True)' : ''}
+                      </Badge>
+                    ) : (
+                      <Badge
+                        variant={
+                          overview.ending.projectedEndingKind === 'true'
+                            ? 'ok'
+                            : overview.ending.projectedEndingKind === 'alternate'
+                              ? 'warn'
+                              : 'secondary'
+                        }
+                      >
+                        Route · {overview.ending.projectedEnding}
+                      </Badge>
+                    )}
+                  </button>
+                </HintTooltip>
                 {overview.finishedGame && !overview.ending.achievedEnding && <Badge variant="ok">Story Cleared</Badge>}
                 {story?.activeQuest && !overview.finishedGame && (
                   <Badge variant="warn">Story · {story.activeQuest.title}</Badge>
@@ -286,7 +295,7 @@ export function OverviewScreen() {
                   <Compass />
                   Explore Region Map
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => openChronicle('endings')}>
+                <Button size="sm" variant="outline" onClick={() => openChronicle('timeline')}>
                   <ScrollText />
                   Story Chronicle
                 </Button>
@@ -341,7 +350,7 @@ export function OverviewScreen() {
                     ? `Next Point of No Return: ${nextPonr.name}`
                     : 'All Story Missables Accounted For'}
               </span>
-              <Button size="xs" variant="outline" onClick={() => openChronicle('missables')}>
+              <Button size="xs" variant="outline" onClick={() => openChronicle('timeline')}>
                 Open Story Chronicle
                 <ArrowRight />
               </Button>

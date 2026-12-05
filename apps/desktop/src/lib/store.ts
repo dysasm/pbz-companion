@@ -22,7 +22,7 @@ import type {
 
 export type WorkspaceMode = 'dashboard' | 'map' | 'chronicle' | 'editor';
 export type MapDrawerTab = 'completion' | 'quests';
-export type ChronicleTab = 'endings' | 'missables' | 'quests';
+export type ChronicleTab = 'timeline' | 'quests';
 export type EditorTab = 'weapons' | 'gear' | 'inventory' | 'raw' | 'settings';
 
 export interface MapFocusRequest {
@@ -50,6 +50,8 @@ interface AppStore {
   mapDrawerOpen: boolean;
   mapDrawerTab: MapDrawerTab;
   chronicleTab: ChronicleTab;
+  /** A place in the Story Timeline to scroll to once it renders. */
+  chronicleAnchor: 'ending' | null;
   editorTab: EditorTab;
   searchOpen: boolean;
 
@@ -88,7 +90,8 @@ interface AppStore {
   setMapDrawerOpen: (open: boolean) => void;
   setMapDrawerTab: (tab: MapDrawerTab) => void;
   setChronicleTab: (tab: ChronicleTab) => void;
-  openChronicle: (tab: ChronicleTab) => void;
+  openChronicle: (tab: ChronicleTab, anchor?: 'ending') => void;
+  clearChronicleAnchor: () => void;
   openQuestInChronicle: (questId: string) => void;
   setSelectedQuestId: (questId: string | null) => void;
   setEditorTab: (tab: EditorTab) => void;
@@ -201,7 +204,8 @@ function initialState() {
     workspaceMode: 'dashboard' as WorkspaceMode,
     mapDrawerOpen: true,
     mapDrawerTab: 'completion' as MapDrawerTab,
-    chronicleTab: 'endings' as ChronicleTab,
+    chronicleTab: 'timeline' as ChronicleTab,
+    chronicleAnchor: null as 'ending' | null,
     editorTab: 'weapons' as EditorTab,
     searchOpen: false,
 
@@ -493,10 +497,12 @@ export const useApp = create<AppStore>((set, get) => {
 
     setChronicleTab: (tab) => set({ chronicleTab: tab }),
 
-    openChronicle: (tab) => {
+    openChronicle: (tab, anchor) => {
       if (!get().save) return;
-      set({ workspaceMode: 'chronicle', chronicleTab: tab });
+      set({ workspaceMode: 'chronicle', chronicleTab: tab, chronicleAnchor: anchor ?? null });
     },
+
+    clearChronicleAnchor: () => set({ chronicleAnchor: null }),
 
     openQuestInChronicle: (questId) => {
       if (!get().save) return;
@@ -574,7 +580,7 @@ export const useApp = create<AppStore>((set, get) => {
 
     openMissable: (missableId) => {
       if (!get().save) return;
-      set({ workspaceMode: 'chronicle', chronicleTab: 'missables', highlightMissableId: missableId });
+      set({ workspaceMode: 'chronicle', chronicleTab: 'timeline', highlightMissableId: missableId });
     },
 
     clearHighlightMissable: () => set({ highlightMissableId: null }),

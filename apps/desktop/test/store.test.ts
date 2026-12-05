@@ -95,6 +95,21 @@ describe('app store guards', () => {
     expect(useApp.getState().selectedQuestId).toBe('Q7');
   });
 
+  it('sends missable deep links and the ending anchor to the Story Timeline', () => {
+    useApp.setState({ save: meta() });
+    expect(useApp.getState().chronicleTab).toBe('timeline');
+
+    useApp.getState().openChronicle('quests');
+    useApp.getState().openMissable('flesh-lily');
+    expect(useApp.getState().chronicleTab).toBe('timeline');
+    expect(useApp.getState().highlightMissableId).toBe('flesh-lily');
+
+    useApp.getState().openChronicle('timeline', 'ending');
+    expect(useApp.getState().chronicleAnchor).toBe('ending');
+    useApp.getState().clearChronicleAnchor();
+    expect(useApp.getState().chronicleAnchor).toBeNull();
+  });
+
   it('reports a failed discard so the close dialog keeps the window open', async () => {
     useApp.setState({ save: meta({ dirty: true }) });
     vi.spyOn(api, 'discardChanges').mockRejectedValueOnce(new Error('locked'));
