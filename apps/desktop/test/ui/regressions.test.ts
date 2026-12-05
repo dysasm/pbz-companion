@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { openDashboard, openEditor, openMap, problems, settle, startApp, viewport } from './harness';
+import { openChronicle, openDashboard, openEditor, openMap, problems, settle, startApp, viewport } from './harness';
 import { layoutProblems } from './layout';
 
 function must<T>(value: T | null | undefined, what: string): T {
@@ -186,6 +186,77 @@ describe('UI regressions', () => {
     expect(getComputedStyle(plane).willChange).not.toContain('transform');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: '0', bubbles: true }));
     await settle();
+    noNewProblems();
+  });
+
+  test('the Story Timeline opens first, centred on the next point of no return', async () => {
+    useApp.setState({ chronicleTab: 'timeline' });
+    await openChronicle('timeline');
+    const ponrs = must(useApp.getState().missables, 'missables').pointsOfNoReturn;
+    const next = must(
+      ponrs.find((p) => !p.passed),
+      'an upcoming point of no return',
+    );
+
+    const gate = must(document.querySelector<HTMLElement>(`[data-gate="${next.id}"]`), 'the next gate');
+    expect(gate.dataset.next).toBe('true');
+    expect(gate.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded')).toBe('true');
+    expect(gate.textContent).toContain('Next point of no return');
+    expect(gate.previousElementSibling?.hasAttribute('data-here')).toBe(true);
+
+    // Passed gates fold into one "Behind you" card that still lists every missed item.
+    const behind = must(document.querySelector('[data-behind]'), 'the Behind you card');
+    const passedIds = new Set(ponrs.filter((p) => p.passed).map((p) => p.id));
+    for (const p of passedIds) expect(document.querySelector(`[data-gate="${p}"]`)).toBeNull();
+    const missed = (useApp.getState().missables?.missables ?? []).filter(
+      (m) => passedIds.has(m.ponr) && (m.status === 'missed' || m.status === 'late'),
+    );
+    expect(missed.length).toBeGreaterThan(0);
+    for (const m of missed) expect(behind.querySelector(`#missable-${CSS.escape(m.id)}`)).not.toBeNull();
+    expect(document.querySelector('[data-ending]')).not.toBeNull();
+    expect(layoutProblems()).toEqual([]);
+    noNewProblems();
+  });
+
+  test('a deep link to a missable opens its gate without folding the next one', async () => {
+    const state = useApp.getState();
+    const missables = must(state.missables, 'missables');
+    const next = must(
+      missables.pointsOfNoReturn.find((p) => !p.passed),
+      'the next gate',
+    );
+    const inNext = missables.missables.find((m) => m.ponr === next.id);
+    const passedGate = missables.pointsOfNoReturn.find((p) => p.passed);
+    const inPassed = missables.missables.find((m) => m.ponr === passedGate?.id && m.status === 'done');
+
+    for (const target of [inNext, inPassed]) {
+      if (!target) continue;
+      state.openMissable(target.id);
+      await settle();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const row = must(document.getElementById(`missable-${target.id}`), `the row for ${target.id}`);
+      expect(row.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded')).toBe('true');
+      const gate = must(document.querySelector(`[data-gate="${target.ponr}"]`), 'its gate');
+      expect(gate.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded')).toBe('true');
+    }
+    const nextGate = must(document.querySelector(`[data-gate="${next.id}"]`), 'the next gate');
+    expect(nextGate.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded')).toBe('true');
+    useApp.getState().clearHighlightMissable();
+    noNewProblems();
+  });
+
+  test('the dashboard route badge scrolls the timeline to the ending', async () => {
+    await openDashboard();
+    await userEvent.click(
+      must(document.querySelector('button[aria-label="See what decides the ending"]'), 'the route badge'),
+    );
+    await settle();
+    expect(useApp.getState().chronicleTab).toBe('timeline');
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(useApp.getState().chronicleAnchor).toBeNull();
+    const ending = must(document.getElementById('story-ending'), 'the ending node');
+    const scroller = must(ending.closest<HTMLElement>('.overflow-y-auto'), 'the timeline scroller');
+    expect(scroller.scrollTop).toBeGreaterThan(0);
     noNewProblems();
   });
 
