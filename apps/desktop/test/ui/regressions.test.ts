@@ -176,6 +176,19 @@ describe('UI regressions', () => {
     noNewProblems();
   });
 
+  test('the zoomed map plane is not a standing GPU layer, so markers re-rasterize sharp at every zoom', async () => {
+    await openMap('completion');
+    const plane = must(document.querySelector<HTMLElement>('[data-map-plane]'), 'the map plane');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true }));
+    await settle();
+    expect(plane.style.transform).toContain('scale(1.625)');
+    expect(getComputedStyle(plane).willChange).not.toContain('transform');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '0', bubbles: true }));
+    await settle();
+    noNewProblems();
+  });
+
   test('a quest opened from elsewhere lands selected in the Chronicle, with missables named', async () => {
     const quest = must(
       useApp.getState().quests?.quests.find((q) => q.missableIds.length > 0),
