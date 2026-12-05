@@ -242,8 +242,22 @@ pub struct MissableFix {
     pub tags: Vec<String>,
     #[serde(default)]
     pub items: Vec<String>,
+    /// Catalog quest ids the fix records as succeeded, with every branch completed.
+    #[serde(default, rename = "completeQuests")]
+    pub complete_quests: Vec<String>,
+    /// Tags a level actor's `EventPipeline.ComponentInfoJson` entry must carry.
+    #[serde(default, rename = "actorTags")]
+    pub actor_tags: Vec<ActorTagsFix>,
     #[serde(default)]
     pub text: String,
+}
+
+/// The `EventTag` list of one actor in `EventPipeline.ComponentInfoJson`: the fix leaves it
+/// holding `tags` in this order, followed by any other tags it already had.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ActorTagsFix {
+    pub actor: String,
+    pub tags: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

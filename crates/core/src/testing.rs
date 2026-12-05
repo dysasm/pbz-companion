@@ -232,7 +232,7 @@ pub fn build_synthetic_slot_json(cat: &Catalog, cycle: i64, stamp: &str, dust: i
     // - Late PoNRs still ahead (`hp.击杀.沐小葵`, `pz.77号人偶锁.开启`, `dhy.迎宾路.就位`)
     // - Boulderguard missed + fixable (Axemaster dead without deserter tip)
     // - Flesh Lily ready (gave lily before Bai Chilian)
-    // - Weaver missed with noFix note (`ljc.女织.死亡` without first talk)
+    // - Weaver missed and fixable (`ljc.女织.死亡` without the first talk)
     // - Mu Xiaokui ribbons 3/5 progress; Spectral Blade Primal Stones 2/3 progress
     // - Ending route: `Lóng's Roar` projected (`湖心秘密` + `血肉之花` met, `血脉觉醒` pending)
     // - 5 of 8 World Milestones reached

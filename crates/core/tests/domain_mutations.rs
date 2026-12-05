@@ -312,3 +312,95 @@ fn mark_completion_entries_deduplicates_duplicate_keys() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn weaver_fix_records_the_finished_tale_like_the_good_path() {
+    const SPAWNER: &str =
+        "PBZ_Zhengdaodaying_WP-BP_NPCSpawner_C_UAID_60CF84DCBBBEC5AE02_1705466583";
+    const QUEST: &str = "/Game/PBZstory/PBZQuest/Simple/RuMengQiZi.RuMengQiZi_C";
+    let (dir, path, cat) = temp_save("weaver-fix");
+    let mut session = SaveSession::open(&path).unwrap();
+    // A real missed save: the puppet's death left the weaver's spawner with only the death tag.
+    session
+        .apply_to_active(vec![pbz_core::json_patch::PatchOp::Set {
+            path: vec![
+                "EventPipeline".into(),
+                "ComponentInfoJson".into(),
+                SPAWNER.into(),
+            ],
+            key: "EventTag".into(),
+            val_json: r#"["ljc.女织.死亡"]"#.into(),
+        }])
+        .unwrap();
+
+    let weaver = |session: &SaveSession| {
+        domain::get_missables(session, &cat)
+            .unwrap()
+            .missables
+            .into_iter()
+            .find(|m| m.id == "weaver")
+            .unwrap()
+    };
+    let before = weaver(&session);
+    assert_eq!(before.status, "missed");
+    assert!(before.can_fix);
+
+    domain::apply_missable_fix(&mut session, &cat, "weaver").unwrap();
+    assert_eq!(weaver(&session).status, "done");
+
+    // Matches what the game wrote when the tale was replayed properly (2026-12-05 saves).
+    let json = session.active_json().unwrap();
+    let tags: Vec<&str> = json["EventPipeline"]["GlobalTags"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t.as_str())
+        .collect();
+    for tag in [
+        "ljc.女织.第一次对话之后",
+        "ljc.女织.死亡",
+        "ljc.女织.死亡道具",
+    ] {
+        assert_eq!(tags.iter().filter(|t| **t == tag).count(), 1, "{tag}");
+    }
+    assert_eq!(
+        json["EventPipeline"]["ComponentInfoJson"][SPAWNER]["EventTag"],
+        serde_json::json!([
+            "ljc.女织.第一次对话之后",
+            "ljc.女织.死亡",
+            "ljc.女织.死亡道具"
+        ])
+    );
+    let records: Vec<&serde_json::Value> = json["Narrative"]["NarrativeSavedQuests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["QuestClass"] == QUEST)
+        .collect();
+    assert_eq!(records.len(), 1);
+    assert_eq!(
+        records[0]["QuestCompletion"],
+        "EQuestCompletion::QC_Succeded"
+    );
+    assert_eq!(
+        records[0]["CompletedBranches"],
+        serde_json::json!(["1", "2"])
+    );
+    for branch in records[0]["QuestBranches"].as_array().unwrap() {
+        assert_eq!(branch["BranchType"], "EBranchType::BranchCompleted");
+    }
+    let times: Vec<&serde_json::Value> = json["Narrative"]["QuestGameTimes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["QuestClass"] == QUEST)
+        .collect();
+    assert_eq!(times.len(), 1);
+    assert_eq!(times[0]["GameTime"], json["PBZGameSystem"]["HasGameTime"]);
+
+    // Once done, there is nothing left to fix, and the fix never writes a second record.
+    assert!(!weaver(&session).can_fix);
+    assert!(domain::apply_missable_fix(&mut session, &cat, "weaver").is_err());
+
+    let _ = fs::remove_dir_all(&dir);
+}
