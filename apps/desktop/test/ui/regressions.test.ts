@@ -189,6 +189,35 @@ describe('UI regressions', () => {
     noNewProblems();
   });
 
+  test('a completion entry has one control that shows it on the map, not two', async () => {
+    await openMap('completion');
+    const locators = () => [
+      ...document.querySelectorAll<HTMLButtonElement>('button[aria-label^="Show "][aria-label$=" on the map"]'),
+    ];
+    if (locators().length === 0) {
+      await userEvent.click(
+        must(document.querySelector<HTMLButtonElement>('button[aria-expanded="false"]'), 'a category'),
+      );
+      await settle();
+    }
+
+    const names = locators();
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) {
+      const row = must(name.parentElement, 'the entry row');
+      const others = [...row.querySelectorAll('button')].filter((b) => b !== name);
+      // Besides the name, a row may only offer "mark collected".
+      for (const b of others) expect(b.getAttribute('aria-label') ?? '').toMatch(/^Mark .* collected$/);
+    }
+
+    const first = must(names[0], 'an entry name');
+    useApp.setState({ selectedEntryKey: null });
+    await userEvent.click(first);
+    await settle();
+    expect(useApp.getState().selectedEntryKey).not.toBeNull();
+    noNewProblems();
+  });
+
   test('the Story Timeline opens first, centred on the next point of no return', async () => {
     useApp.setState({ chronicleTab: 'timeline' });
     await openChronicle('timeline');

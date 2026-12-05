@@ -512,7 +512,7 @@ export function OverviewScreen() {
                   <CardTitle>Active Quests</CardTitle>
                   <CardDescription>
                     {activeQuests.length > 0
-                      ? `${overview.counts.questsInProgress} currently tracked or in progress — pin any objective directly on the map.`
+                      ? `${overview.counts.questsInProgress} currently tracked or in progress — show any objective on the map.`
                       : 'No quests currently in progress in this slot.'}
                   </CardDescription>
                 </div>
@@ -554,9 +554,14 @@ export function OverviewScreen() {
                               {q.currentStep ? ` · ${q.currentStep}` : ''}
                             </div>
                           </div>
-                          <Button size="xs" variant="outline" onClick={() => pinQuest(q)}>
-                            <MapPin />
-                            {hasPin ? 'Pin' : 'Open'}
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            aria-label={hasPin ? `Show ${q.title || q.id} on the map` : `Open ${q.title || q.id}`}
+                            onClick={() => pinQuest(q)}
+                          >
+                            {hasPin ? <MapPin /> : <ScrollText />}
+                            {hasPin ? 'Map' : 'Quest'}
                           </Button>
                         </div>
                       );
