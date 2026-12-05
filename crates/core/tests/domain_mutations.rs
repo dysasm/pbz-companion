@@ -398,6 +398,14 @@ fn weaver_fix_records_the_finished_tale_like_the_good_path() {
     assert_eq!(times.len(), 1);
     assert_eq!(times[0]["GameTime"], json["PBZGameSystem"]["HasGameTime"]);
 
+    // Written in the game's own field order (QuestClass first), as the game writes these records.
+    let text = session.slot_text("AutoSave0").unwrap();
+    assert!(text.contains(&format!(
+        r#"{{"QuestClass":"{QUEST}","QuestBranches":[{{"BranchID":"1","BranchType":"EBranchType::BranchCompleted","DirtyTime":"#
+    )));
+    assert!(text.contains(r#""QuestCompletion":"EQuestCompletion::QC_Succeded","CompletedBranches":["1","2"],"ReachedStateNames":[]}"#));
+    assert!(text.contains(&format!(r#"{{"QuestClass":"{QUEST}","GameTime":"#)));
+
     // Once done, there is nothing left to fix, and the fix never writes a second record.
     assert!(!weaver(&session).can_fix);
     assert!(domain::apply_missable_fix(&mut session, &cat, "weaver").is_err());
