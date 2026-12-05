@@ -189,6 +189,26 @@ describe('UI regressions', () => {
     noNewProblems();
   });
 
+  test('the save menu shows which file is open, and saving names the file written', async () => {
+    await openDashboard();
+    const path = must(useApp.getState().save, 'an open save').path;
+    await userEvent.click(
+      must(document.querySelector<HTMLElement>('button[aria-label="Manage save file and slot"]'), 'the save menu'),
+    );
+    await settle();
+    const shown = must(document.querySelector('[data-open-save-path]'), 'the open file path');
+    expect(shown.textContent).toContain(path);
+    await userEvent.keyboard('{Escape}');
+
+    // Stage an edit and save: the confirmation names the file it wrote, not just the backup.
+    await useApp.getState().addGlobalTag('ui.test.save-path');
+    await useApp.getState().saveNow();
+    await settle();
+    const toastText = [...document.querySelectorAll('[data-sonner-toast]')].map((t) => t.textContent ?? '').join(' ');
+    expect(toastText).toContain(`to ${path}`);
+    noNewProblems();
+  });
+
   test('a completion entry has one control that shows it on the map, not two', async () => {
     await openMap('completion');
     const locators = () => [

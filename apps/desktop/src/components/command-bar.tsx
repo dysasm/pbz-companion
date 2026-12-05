@@ -216,17 +216,22 @@ export function CommandBar() {
 
         {/* Save File & Slot Popover */}
         <Popover open={saveOpen} onOpenChange={setSaveOpen}>
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              aria-label="Manage save file and slot"
-              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-secondary/80 px-2.5 text-xs outline-none transition-colors hover:border-brand-dim focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <HardDrive className={cn('size-3.5', save ? 'text-jade' : 'text-muted-foreground')} />
-              <span className="max-w-[115px] truncate font-medium">{save ? save.activeSlot : 'Open save'}</span>
-              <ChevronDown className="size-3 text-muted-foreground" />
-            </button>
-          </PopoverTrigger>
+          <HintTooltip
+            label={save ? <span className="font-mono text-[10.5px] break-all">{save.path}</span> : 'Open a save file'}
+            side="bottom"
+          >
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                aria-label="Manage save file and slot"
+                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-secondary/80 px-2.5 text-xs outline-none transition-colors hover:border-brand-dim focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <HardDrive className={cn('size-3.5', save ? 'text-jade' : 'text-muted-foreground')} />
+                <span className="max-w-[115px] truncate font-medium">{save ? save.activeSlot : 'Open save'}</span>
+                <ChevronDown className="size-3 text-muted-foreground" />
+              </button>
+            </PopoverTrigger>
+          </HintTooltip>
           <PopoverContent align="end" className="w-96 space-y-3 p-3.5">
             <div className="flex items-center justify-between">
               <div className="text-xs font-semibold">Save File & Slot</div>
@@ -248,6 +253,17 @@ export function CommandBar() {
                 </HintTooltip>
               </div>
             </div>
+
+            {save && (
+              <div className="space-y-1" data-open-save-path>
+                <div className="text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+                  Open file
+                </div>
+                <div className="rounded-md border border-border bg-secondary/60 px-2.5 py-1.5 font-mono text-[10.5px] leading-snug break-all text-foreground/90">
+                  {save.path}
+                </div>
+              </div>
+            )}
 
             {save && (
               <div className="space-y-1.5">
@@ -335,10 +351,7 @@ export function CommandBar() {
             {save && (
               <>
                 <Separator />
-                <div className="flex items-center justify-between gap-2">
-                  <span className="max-w-[180px] truncate font-mono text-[10px] text-muted-foreground">
-                    {save.path}
-                  </span>
+                <div className="flex items-center justify-end gap-2">
                   <div className="flex items-center gap-1">
                     <Button size="xs" variant="outline" disabled={busy} onClick={() => void backupNow()}>
                       <Archive />

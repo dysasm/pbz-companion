@@ -657,8 +657,9 @@ export const useApp = create<AppStore>((set, get) => {
           const save = await api.getSaveMetadata();
           if (gen !== sessionGen) return false;
           set({ save });
-          toast.success(`Saved ${report.slotsModified.join(', ')}`, {
-            description: report.backupPath ? `Backup saved: ${report.backupPath}` : undefined,
+          // Name the file written, not only the backup: copies of a save folder look alike.
+          toast.success(`Saved ${report.slotsModified.join(', ')} to ${report.path}`, {
+            description: report.backupPath ? `Backup of the previous file: ${report.backupPath}` : undefined,
           });
           return true;
         } catch (err) {
