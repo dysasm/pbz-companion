@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { getQuestCategoryStyle, QuestCategoryBadge } from '@/components/quest-category-badge';
+import { QuestCategoryBadge, getQuestCategoryStyle } from '@/components/quest-category-badge';
 import { useApp } from '@/lib/store';
 import type { QuestItemView } from '@/lib/types';
 import { cn } from '@/lib/utils';

@@ -22,17 +22,18 @@ A local, offline desktop companion and save editor for **Phantom Blade Zero**, b
 
 ### Requirements
 
-- Node.js 22+
-- Rust 1.99+ (with `cargo` and `clippy`)
-- Tauri v2 prerequisites for your platform (WebView2 on Windows)
+- Node.js 24+ and pnpm 12+ (managed by `mise.toml`)
+- Rust 1.99+ (with `cargo`, `rustfmt`, and `clippy`)
+- Tauri v2 prerequisites for your platform (WebView2 on Windows, WebKitGTK 4.1 on Linux)
 
 ### Commands
 
 ```bash
-npm install
-npm run desktop        # launch Tauri dev window
-npm run desktop:build  # build Windows NSIS installer, MSI, and binary
-npm run check          # Biome lint, TypeScript, Vitest, Vite build, cargo fmt/clippy/test
+pnpm install
+pnpm desktop        # launch Tauri dev window
+pnpm desktop:win    # cross-build Windows pbz-companion.exe from WSL/Linux
+pnpm desktop:build  # build Windows NSIS installer, MSI, and binary
+pnpm check          # Biome lint, TypeScript, Vitest, Vite build, cargo fmt/clippy/test
 ```
 
 ### Testing against a real save
