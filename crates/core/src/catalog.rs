@@ -1,10 +1,10 @@
-//! Dynamic Phantom Blade Zero catalog loader.
+//! Bundled Phantom Blade Zero game catalog with optional local overrides.
 //!
-//! Only the hand-authored `missables.json` guide is embedded in the binary.
-//! All game-extracted tables (`gamedata.json`, `quests.json`, `catalog.json`,
-//! `gamemaps_index.json`, `gamemaps_positions.json`), region map paintings, and
-//! ink icons are loaded at runtime from the user's local `game-assets/` cache,
-//! extracted directly from their own Phantom Blade Zero installation.
+//! All game tables (`gamedata.json`, `quests.json`, `missables.json`,
+//! `catalog.json`, `gamemaps_index.json`, `gamemaps_positions.json`) are
+//! embedded at compile time via `include_str!`. When `load_from_dir` is given
+//! a non-empty override directory, valid JSON files found there take
+//! precedence over the bundled copies.
 
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashMap;
@@ -379,10 +379,13 @@ pub struct Catalog {
 }
 
 fn read_json_with_fallback<T: for<'de> Deserialize<'de>>(
-    override_path: &Path,
+    override_dir: Option<&Path>,
+    file_name: &str,
     embedded: &str,
 ) -> T {
-    if let Ok(raw) = fs::read_to_string(override_path)
+    if let Some(dir) = override_dir
+        && !dir.as_os_str().is_empty()
+        && let Ok(raw) = fs::read_to_string(dir.join(file_name))
         && let Ok(v) = serde_json::from_str::<T>(&raw)
     {
         return v;
@@ -391,6 +394,9 @@ fn read_json_with_fallback<T: for<'de> Deserialize<'de>>(
 }
 
 fn count_images(dir: &Path) -> usize {
+    if dir.as_os_str().is_empty() {
+        return 0;
+    }
     fs::read_dir(dir)
         .ok()
         .map(|rd| {
@@ -409,13 +415,12 @@ fn count_images(dir: &Path) -> usize {
 }
 
 impl Catalog {
-    /// Load bundled game catalogs with optional local overrides from `assets_dir`.
-    pub fn load_from_dir(assets_dir: &Path) -> Self {
+    fn load(override_dir: Option<&Path>) -> Self {
         let missables: MissablesFile =
             serde_json::from_str(MISSABLES_JSON).expect("embedded missables.json must be valid");
 
         let mut gamedata: GameDataFile =
-            read_json_with_fallback(&assets_dir.join("gamedata.json"), GAMEDATA_JSON);
+            read_json_with_fallback(override_dir, "gamedata.json", GAMEDATA_JSON);
         gamedata.entries.retain(|e| !e.is_dead());
 
         let mut entries_by_key = HashMap::with_capacity(gamedata.entries.len());
@@ -423,14 +428,14 @@ impl Catalog {
             entries_by_key.insert(entry.k.clone(), idx);
         }
 
-        let quests: QuestsFile =
-            read_json_with_fallback(&assets_dir.join("quests.json"), QUESTS_JSON);
+        let quests: QuestsFile = read_json_with_fallback(override_dir, "quests.json", QUESTS_JSON);
         let cat_file: CatalogFile =
-            read_json_with_fallback(&assets_dir.join("catalog.json"), CATALOG_JSON);
+            read_json_with_fallback(override_dir, "catalog.json", CATALOG_JSON);
         let gm_index: GameMapsIndexFile =
-            read_json_with_fallback(&assets_dir.join("gamemaps_index.json"), GAMEMAPS_INDEX_JSON);
+            read_json_with_fallback(override_dir, "gamemaps_index.json", GAMEMAPS_INDEX_JSON);
         let gm_pos: GameMapsPositionsFile = read_json_with_fallback(
-            &assets_dir.join("gamemaps_positions.json"),
+            override_dir,
+            "gamemaps_positions.json",
             GAMEMAPS_POSITIONS_JSON,
         );
 
@@ -439,11 +444,13 @@ impl Catalog {
             items_by_id.entry(item.id.to_lowercase()).or_insert(idx);
         }
 
-        let override_maps = count_images(&assets_dir.join("maps"));
-        let override_icons = count_images(&assets_dir.join("icons"));
+        let override_maps = override_dir.map_or(0, |d| count_images(&d.join("maps")));
+        let override_icons = override_dir.map_or(0, |d| count_images(&d.join("icons")));
 
         let status = AssetStatus {
-            assets_dir: assets_dir.to_string_lossy().to_string(),
+            assets_dir: override_dir
+                .map(|d| d.to_string_lossy().to_string())
+                .unwrap_or_default(),
             has_gamedata: !gamedata.entries.is_empty(),
             has_quests: !quests.quests.is_empty(),
             has_catalog: !cat_file.items.is_empty(),
@@ -466,8 +473,27 @@ impl Catalog {
         }
     }
 
+    /// Load bundled game catalogs with optional local overrides from `assets_dir`.
+    pub fn load_from_dir(assets_dir: &Path) -> Self {
+        if assets_dir.as_os_str().is_empty() {
+            Self::load(None)
+        } else {
+            Self::load(Some(assets_dir))
+        }
+    }
+
+    /// Load purely from the embedded JSON catalogs without probing the working directory.
     pub fn bundled() -> Self {
-        Self::load_from_dir(Path::new(""))
+        Self::load(None)
+    }
+
+    /// Count of non-tutorial, active quests matching the Quest Log display.
+    pub fn active_quest_count(&self) -> usize {
+        self.quests
+            .quests
+            .iter()
+            .filter(|q| q.cat != "tutorial" && !q.unused && !q.title.trim().is_empty())
+            .count()
     }
 
     pub fn entry(&self, key: &str) -> Option<&MapEntry> {
@@ -530,20 +556,15 @@ pub fn title_case_if_all_caps(s: &str) -> String {
         .split(' ')
         .enumerate()
         .map(|(idx, word)| {
-            if is_roman_numeral(word) {
+            let bare = word.trim_matches(|c: char| !c.is_alphanumeric());
+            if is_roman_numeral(bare) {
                 return word.to_uppercase();
             }
             if idx > 0 && SMALL.contains(&word) {
                 return word.to_string();
             }
             word.split('-')
-                .map(|part| {
-                    let mut chars = part.chars();
-                    match chars.next() {
-                        Some(first) => format!("{}{}", first.to_uppercase(), chars.as_str()),
-                        None => String::new(),
-                    }
-                })
+                .map(capitalize_first_alpha)
                 .collect::<Vec<_>>()
                 .join("-")
         })
@@ -551,9 +572,24 @@ pub fn title_case_if_all_caps(s: &str) -> String {
         .join(" ")
 }
 
+fn capitalize_first_alpha(part: &str) -> String {
+    let mut out = String::with_capacity(part.len());
+    let mut capped = false;
+    for ch in part.chars() {
+        if !capped && ch.is_alphabetic() {
+            for up in ch.to_uppercase() {
+                out.push(up);
+            }
+            capped = true;
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
 fn is_roman_numeral(word: &str) -> bool {
-    let w = word.trim_end_matches('.');
-    !w.is_empty() && w.chars().all(|c| matches!(c, 'i' | 'v' | 'x'))
+    !word.is_empty() && word.chars().all(|c| matches!(c, 'i' | 'v' | 'x'))
 }
 
 #[cfg(test)]
@@ -565,10 +601,27 @@ mod tests {
         let cat = Catalog::bundled();
         assert!(cat.gamedata.entries.len() > 400);
         assert_eq!(cat.gamedata.regions.len(), 8);
-        assert!(cat.quests.quests.len() >= 50);
+        assert!(cat.active_quest_count() >= 50);
         assert!(cat.missables.points_of_no_return.len() >= 6);
         assert!(cat.items.len() >= 700);
         assert!(!cat.positions.is_empty());
         assert!(cat.status.ready);
+        assert!(cat.status.assets_dir.is_empty());
+    }
+
+    #[test]
+    fn title_case_handles_leading_punctuation_and_roman_numerals() {
+        assert_eq!(
+            title_case_if_all_caps("CHAOS IRON FRAGMENT II"),
+            "Chaos Iron Fragment II"
+        );
+        assert_eq!(
+            title_case_if_all_caps("\"VILLAGE AUNTIE\""),
+            "\"Village Auntie\""
+        );
+        assert_eq!(
+            title_case_if_all_caps("Already Mixed Case"),
+            "Already Mixed Case"
+        );
     }
 }
