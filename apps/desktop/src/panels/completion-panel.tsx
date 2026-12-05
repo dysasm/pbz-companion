@@ -227,13 +227,26 @@ export function CompletionPanel({ hideRegionChips = false }: { hideRegionChips?:
                               onClick={() => {
                                 if (entry.mapRegion) focusOnMap(entry.mapRegion, entry.key);
                               }}
+                              aria-label={locatable ? `Show ${entry.name} on the map` : undefined}
+                              title={locatable ? 'Show on the map' : undefined}
                               className={cn(
-                                'min-w-0 flex-1 text-left',
+                                'group/locate min-w-0 flex-1 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring',
                                 locatable ? 'cursor-pointer' : 'cursor-default',
                               )}
                             >
-                              <div className={cn('text-xs leading-snug', done && 'text-muted-foreground line-through')}>
-                                {entry.name}
+                              <div
+                                className={cn(
+                                  'flex items-center gap-1.5 text-xs leading-snug',
+                                  done && 'text-muted-foreground line-through',
+                                )}
+                              >
+                                <span className="min-w-0">{entry.name}</span>
+                                {locatable && (
+                                  <LocateFixed
+                                    aria-hidden
+                                    className="size-3 shrink-0 text-brand opacity-0 transition-opacity group-hover/locate:opacity-100 group-focus-visible/locate:opacity-100"
+                                  />
+                                )}
                               </div>
                               <div
                                 className={cn(
@@ -262,21 +275,6 @@ export function CompletionPanel({ hideRegionChips = false }: { hideRegionChips?:
                                   className="flex size-6.5 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:border-jade hover:text-jade disabled:opacity-40"
                                 >
                                   <CheckCircle2 className="size-3.5" />
-                                </button>
-                              </HintTooltip>
-                            )}
-
-                            {locatable && (
-                              <HintTooltip label="Focus pin on map" side="top">
-                                <button
-                                  type="button"
-                                  aria-label={`Locate ${entry.name} on map`}
-                                  onClick={() => {
-                                    if (entry.mapRegion) focusOnMap(entry.mapRegion, entry.key);
-                                  }}
-                                  className="flex size-6.5 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border text-brand transition-colors hover:border-brand"
-                                >
-                                  <LocateFixed className="size-3.5" />
                                 </button>
                               </HintTooltip>
                             )}
