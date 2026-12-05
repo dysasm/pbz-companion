@@ -8,25 +8,28 @@ import { RawScreen } from '@/screens/raw';
 import { SettingsScreen } from '@/screens/settings';
 import { WeaponsScreen } from '@/screens/weapons';
 
-const EDITOR_TABS: Array<{ id: EditorTab; label: string; icon: ReactNode }> = [
-  { id: 'weapons', label: 'Weapons & Edges', icon: <Swords /> },
-  { id: 'gear', label: 'Accessories & Meds', icon: <Shield /> },
-  { id: 'inventory', label: 'Inventory', icon: <Backpack /> },
-  { id: 'raw', label: 'Flags & Raw JSON', icon: <Code2 /> },
-  { id: 'settings', label: 'Settings', icon: <Settings /> },
+const EDITOR_TABS: Array<{ id: EditorTab; label: string; icon: ReactNode; requiresSave: boolean }> = [
+  { id: 'weapons', label: 'Weapons & Edges', icon: <Swords />, requiresSave: true },
+  { id: 'gear', label: 'Accessories & Meds', icon: <Shield />, requiresSave: true },
+  { id: 'inventory', label: 'Inventory', icon: <Backpack />, requiresSave: true },
+  { id: 'raw', label: 'Flags & Raw JSON', icon: <Code2 />, requiresSave: true },
+  { id: 'settings', label: 'Settings', icon: <Settings />, requiresSave: false },
 ];
 
 export function EditorWorkspace() {
+  const save = useApp((s) => s.save);
   const editorTab = useApp((s) => s.editorTab);
   const setEditorTab = useApp((s) => s.setEditorTab);
+
+  const activeTab: EditorTab = !save ? 'settings' : editorTab;
 
   return (
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card/75 px-6 py-2">
-        <Tabs value={editorTab} onValueChange={(v) => setEditorTab(v as EditorTab)}>
+        <Tabs value={activeTab} onValueChange={(v) => setEditorTab(v as EditorTab)}>
           <TabsList>
             {EDITOR_TABS.map((t) => (
-              <TabsTrigger key={t.id} value={t.id}>
+              <TabsTrigger key={t.id} value={t.id} disabled={t.requiresSave && !save}>
                 {t.icon}
                 <span>{t.label}</span>
               </TabsTrigger>
@@ -34,17 +37,18 @@ export function EditorWorkspace() {
           </TabsList>
         </Tabs>
         <div className="hidden text-[11px] text-muted-foreground lg:block">
-          All edits stage in memory until you press <span className="font-mono text-foreground">Ctrl+S</span>
+          Edits stage in memory · <span className="font-mono text-foreground">Ctrl+Z</span> undo ·{' '}
+          <span className="font-mono text-foreground">Ctrl+S</span> save
         </div>
       </div>
 
       <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[1220px] px-7 py-6 pb-12">
-          {editorTab === 'weapons' && <WeaponsScreen />}
-          {editorTab === 'gear' && <GearScreen />}
-          {editorTab === 'inventory' && <InventoryScreen />}
-          {editorTab === 'raw' && <RawScreen />}
-          {editorTab === 'settings' && <SettingsScreen />}
+          {activeTab === 'weapons' && <WeaponsScreen />}
+          {activeTab === 'gear' && <GearScreen />}
+          {activeTab === 'inventory' && <InventoryScreen />}
+          {activeTab === 'raw' && <RawScreen />}
+          {activeTab === 'settings' && <SettingsScreen />}
         </div>
       </div>
     </div>

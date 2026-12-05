@@ -1,23 +1,11 @@
-import {
-  CheckCircle2,
-  Circle,
-  Clock3,
-  Crown,
-  Flag,
-  Lock,
-  MapPin,
-  ScrollText,
-  Search,
-  ShieldAlert,
-  Wrench,
-} from 'lucide-react';
+import { CheckCircle2, Circle, Clock3, Crown, Flag, Lock, MapPin, ScrollText, ShieldAlert, Wrench } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { SearchField } from '@/components/fields';
 import { EmptyPanel, Panel } from '@/components/page';
 import { QuestCategoryBadge, getQuestCategoryStyle } from '@/components/quest-category-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Kbd } from '@/components/ui/kbd';
 import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -68,6 +56,8 @@ export function ChronicleScreen() {
   const chronicleTab = useApp((s) => s.chronicleTab);
   const setChronicleTab = useApp((s) => s.setChronicleTab);
   const highlightMissableId = useApp((s) => s.highlightMissableId);
+  const selectedQuestId = useApp((s) => s.selectedQuestId);
+  const setSelectedQuestId = useApp((s) => s.setSelectedQuestId);
   const focusQuestPin = useApp((s) => s.focusQuestPin);
   const focusOnMap = useApp((s) => s.focusOnMap);
   const openMissable = useApp((s) => s.openMissable);
@@ -79,7 +69,14 @@ export function ChronicleScreen() {
   const [questOrder, setQuestOrder] = useState<QuestOrder>('chronological');
   const [questQuery, setQuestQuery] = useState('');
   const [openMissables, setOpenMissables] = useState<Set<string>>(() => new Set());
-  const [selectedQuestId, setSelectedQuestId] = useState<string | null>(null);
+
+  const missableNames = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const m of missables?.missables ?? []) {
+      map.set(m.id, m.name);
+    }
+    return map;
+  }, [missables]);
 
   useEffect(() => {
     if (!highlightMissableId || !missables) return;
@@ -520,6 +517,12 @@ export function ChronicleScreen() {
                                   >
                                     {m.name}
                                   </span>
+                                  {m.progressTotal !== null && m.progressCurrent !== null && (
+                                    <span className="numeric shrink-0 rounded bg-background/70 px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                                      {m.progressCurrent}/{m.progressTotal}
+                                      {m.progressLabel ? ` ${m.progressLabel}` : ''}
+                                    </span>
+                                  )}
                                   <Badge
                                     variant={
                                       m.status === 'done'
@@ -537,6 +540,12 @@ export function ChronicleScreen() {
 
                                 {open && (
                                   <div className="space-y-2.5 border-t border-border/60 px-3.5 py-3 pl-8 text-xs">
+                                    {m.before && (
+                                      <div className="text-[11px] text-muted-foreground">
+                                        <span className="font-medium text-foreground/80">Deadline:</span> Before{' '}
+                                        {m.before}
+                                      </div>
+                                    )}
                                     <p className="leading-relaxed text-foreground/85">{m.how}</p>
                                     {m.statusNote && (
                                       <div className="rounded-md bg-warn-soft px-2.5 py-1.5 text-[11px] text-warn-strong">
@@ -565,6 +574,11 @@ export function ChronicleScreen() {
                                           <Wrench />
                                           Apply fix
                                         </Button>
+                                      </div>
+                                    )}
+                                    {!m.canFix && m.noFixNote && m.status !== 'done' && (
+                                      <div className="rounded-md border border-border/70 bg-background/60 px-2.5 py-1.5 text-[11px] text-muted-foreground">
+                                        {m.noFixNote}
                                       </div>
                                     )}
                                   </div>
@@ -644,15 +658,12 @@ export function ChronicleScreen() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative w-52">
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={questQuery}
-                  onChange={(e) => setQuestQuery(e.target.value)}
-                  placeholder="Search quests or regions…"
-                  className="h-8 pl-8 text-xs"
-                />
-              </div>
+              <SearchField
+                value={questQuery}
+                onChange={setQuestQuery}
+                placeholder="Search quests or regions…"
+                className="w-56 flex-none"
+              />
 
               <ToggleGroup
                 type="single"
@@ -864,7 +875,7 @@ export function ChronicleScreen() {
                         {selectedQuest.missableIds.map((mid) => (
                           <Button key={mid} size="xs" variant="outline" onClick={() => openMissable(mid)}>
                             <ShieldAlert />
-                            Inspect {mid}
+                            {missableNames.get(mid) ?? mid}
                           </Button>
                         ))}
                       </div>

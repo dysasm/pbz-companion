@@ -1,8 +1,8 @@
-import { CheckCircle2, ChevronDown, ChevronRight, LocateFixed, Search } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronRight, LocateFixed } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { SearchField } from '@/components/fields';
 import { categoryIconUrl } from '@/components/game-assets';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { HintTooltip } from '@/components/ui/tooltip';
 import { getCategoryColor } from '@/lib/category-colors';
@@ -20,6 +20,7 @@ export function CompletionPanel({ hideRegionChips = false }: { hideRegionChips?:
 
   const [openCats, setOpenCats] = useState<Set<string>>(() => new Set(['challenge', 'bell', 'weapon', 'accessory']));
   const [showDone, setShowDone] = useState(false);
+  const [showExtras, setShowExtras] = useState(false);
   const [query, setQuery] = useState('');
 
   const activeRegion = useMemo(() => {
@@ -31,7 +32,7 @@ export function CompletionPanel({ hideRegionChips = false }: { hideRegionChips?:
     if (!world || !activeRegion) return [];
     const needle = query.trim().toLowerCase();
     return world.categories
-      .filter((c) => !c.extra)
+      .filter((c) => showExtras || !c.extra)
       .map((cat) => {
         const seen = new Set<string>();
         const list = world.entries.filter((e) => {
@@ -53,8 +54,15 @@ export function CompletionPanel({ hideRegionChips = false }: { hideRegionChips?:
             )
           : list;
         return { cat, list, filtered, cur, tot: list.length };
-      });
-  }, [activeRegion, query, world]);
+      })
+      .filter((x) => !x.cat.extra || x.tot > 0);
+  }, [activeRegion, query, showExtras, world]);
+
+  const allMissingInRegion = useMemo(() => {
+    return categories
+      .filter((c) => !c.cat.extra)
+      .flatMap((c) => c.list.filter((e) => e.status !== 'done').map((e) => e.key));
+  }, [categories]);
 
   if (!world || !activeRegion) {
     return <div className="p-4 text-center text-xs text-muted-foreground">Load a save to see completion.</div>;
@@ -117,15 +125,25 @@ export function CompletionPanel({ hideRegionChips = false }: { hideRegionChips?:
       </div>
 
       {/* Region-scoped filter */}
-      <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={`Filter ${activeRegion.name} items…`}
-          className="h-7.5 pl-8 text-xs"
-        />
-      </div>
+      <SearchField value={query} onChange={setQuery} placeholder={`Filter ${activeRegion.name} items…`} />
+
+      {!searching && allMissingInRegion.length > 0 && (
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={busy}
+          className="w-full"
+          onClick={() =>
+            void markCompletionEntries(
+              allMissingInRegion,
+              `Marked all ${allMissingInRegion.length} missing entries in ${activeRegion.name}`,
+            )
+          }
+        >
+          <CheckCircle2 />
+          Complete {activeRegion.name} ({allMissingInRegion.length} missing)
+        </Button>
+      )}
 
       {/* Category cards with 3px progress bars & game ink icons */}
       <div className="space-y-1.5">
@@ -294,12 +312,20 @@ export function CompletionPanel({ hideRegionChips = false }: { hideRegionChips?:
         })}
       </div>
 
-      {/* Show collected toggle */}
-      <div className="flex items-center justify-between rounded-lg border border-border/70 bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
-        <label htmlFor="comp-show-done" className="cursor-pointer">
-          Show collected entries in lists
-        </label>
-        <Switch id="comp-show-done" checked={showDone} onCheckedChange={setShowDone} />
+      {/* Display toggles */}
+      <div className="space-y-1.5 rounded-lg border border-border/70 bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor="comp-show-done" className="cursor-pointer">
+            Show collected entries
+          </label>
+          <Switch id="comp-show-done" checked={showDone} onCheckedChange={setShowDone} />
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor="comp-show-extras" className="cursor-pointer">
+            Show Keys &amp; Treasures
+          </label>
+          <Switch id="comp-show-extras" checked={showExtras} onCheckedChange={setShowExtras} />
+        </div>
       </div>
     </div>
   );

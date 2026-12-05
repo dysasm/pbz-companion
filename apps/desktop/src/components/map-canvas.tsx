@@ -14,16 +14,7 @@ import {
   Tag,
   X,
 } from 'lucide-react';
-import {
-  type CSSProperties,
-  type PointerEvent,
-  type WheelEvent,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { type CSSProperties, type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { categoryIconUrl, entryIconUrl, mapBellIconUrl, mapImageUrl } from '@/components/game-assets';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -43,6 +34,7 @@ import { QuestsPanel } from '@/panels/quests-panel';
 export function MapCanvas() {
   const world = useApp((s) => s.world);
   const pending = useApp((s) => s.pending);
+  const showInternalIds = useApp((s) => s.settings.showInternalIds);
   const activeMapRegion = useApp((s) => s.activeMapRegion);
   const setActiveMapRegion = useApp((s) => s.setActiveMapRegion);
   const mapLayers = useApp((s) => s.mapLayers);
@@ -144,21 +136,33 @@ export function MapCanvas() {
   const mainCats = useMemo(() => world?.categories.filter((c) => !c.extra) ?? [], [world]);
   const extraCats = useMemo(() => world?.categories.filter((c) => c.extra) ?? [], [world]);
 
+  const clampPan = useCallback(
+    (x: number, y: number, targetZoom: number) => {
+      const limitX = Math.max(viewport.width * 0.45, (plane.w * targetZoom) / 2 + viewport.width * 0.25);
+      const limitY = Math.max(viewport.height * 0.45, (plane.h * targetZoom) / 2 + viewport.height * 0.25);
+      return {
+        x: Math.max(-limitX, Math.min(limitX, x)),
+        y: Math.max(-limitY, Math.min(limitY, y)),
+      };
+    },
+    [plane.h, plane.w, viewport.height, viewport.width],
+  );
+
   const centerOnUv = useCallback(
     (u: number, v: number, targetZoom: number) => {
       setZoom(targetZoom);
-      setPan({
-        x: (0.5 - u) * plane.w * targetZoom,
-        y: (0.5 - v) * plane.h * targetZoom,
-      });
+      setPan(clampPan((0.5 - u) * plane.w * targetZoom, (0.5 - v) * plane.h * targetZoom, targetZoom));
     },
-    [plane.h, plane.w],
+    [clampPan, plane.h, plane.w],
   );
 
   const prevRegionRef = useRef<string | null>(null);
+  const lastFocusSeqRef = useRef<number>(0);
+
   useEffect(() => {
     if (!activeRegion) return;
-    if (prevRegionRef.current && prevRegionRef.current !== activeRegion.id && !mapFocus?.entryKey && !mapFocus?.u) {
+    const isFreshFocus = Boolean(mapFocus && mapFocus.seq !== lastFocusSeqRef.current);
+    if (prevRegionRef.current && prevRegionRef.current !== activeRegion.id && !isFreshFocus) {
       setZoom(1.04);
       setPan({ x: 0, y: 0 });
     }
@@ -166,7 +170,8 @@ export function MapCanvas() {
   }, [activeRegion, mapFocus]);
 
   useEffect(() => {
-    if (!mapFocus || !world) return;
+    if (!mapFocus || !world || mapFocus.seq === lastFocusSeqRef.current) return;
+    lastFocusSeqRef.current = mapFocus.seq;
     if (mapFocus.u !== undefined && mapFocus.u !== null && mapFocus.v !== undefined && mapFocus.v !== null) {
       centerOnUv(mapFocus.u, mapFocus.v, 2.3);
       return;
@@ -181,28 +186,7 @@ export function MapCanvas() {
     centerOnUv(entry.u, entry.v, 2.3);
   }, [centerOnUv, mapFocus, world]);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-      const tag = (event.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (event.key === 'Escape') {
-        setSelectedEntryKey(null);
-        setActiveQuestPin(null);
-      } else if (event.key === '+' || event.key === '=') {
-        setZoom((z) => Math.min(5.5, Number((z * 1.25).toFixed(3))));
-      } else if (event.key === '-') {
-        setZoom((z) => Math.max(0.65, Number((z / 1.25).toFixed(3))));
-      } else if (event.key === '0') {
-        setZoom(1.04);
-        setPan({ x: 0, y: 0 });
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [setActiveQuestPin, setSelectedEntryKey]);
-
-  function frameMissing() {
+  const frameMissing = useCallback(() => {
     if (missingPoints.length === 0) {
       setZoom(1.04);
       setPan({ x: 0, y: 0 });
@@ -225,24 +209,62 @@ export function MapCanvas() {
     const spanV = Math.max(0.14, maxV - minV);
     const fitZ = Math.min((viewport.width * 0.72) / (spanU * plane.w), (viewport.height * 0.72) / (spanV * plane.h));
     centerOnUv(cx, cy, Math.max(1.05, Math.min(3.2, Number(fitZ.toFixed(2)))));
-  }
+  }, [centerOnUv, missingPoints, plane.h, plane.w, viewport.height, viewport.width]);
 
-  function handleWheel(e: WheelEvent<HTMLDivElement>) {
-    if ((e.target as HTMLElement).closest('[data-map-hud]')) return;
-    e.preventDefault();
-    const box = containerRef.current?.getBoundingClientRect();
-    const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
-    const nextZoom = Math.max(0.65, Math.min(5.5, Number((zoom * factor).toFixed(3))));
-    if (!box || nextZoom === zoom) return;
-    const mx = e.clientX - (box.left + box.width / 2);
-    const my = e.clientY - (box.top + box.height / 2);
-    const ratio = nextZoom / zoom;
-    setPan({
-      x: mx - (mx - pan.x) * ratio,
-      y: my - (my - pan.y) * ratio,
-    });
-    setZoom(nextZoom);
-  }
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (event.key === 'Escape') {
+        setSelectedEntryKey(null);
+        setActiveQuestPin(null);
+      } else if (event.key === '+' || event.key === '=') {
+        setZoom((z) => Math.min(5.5, Number((z * 1.25).toFixed(3))));
+      } else if (event.key === '-') {
+        setZoom((z) => Math.max(0.65, Number((z / 1.25).toFixed(3))));
+      } else if (event.key === '0') {
+        setZoom(1.04);
+        setPan({ x: 0, y: 0 });
+      } else if (event.key.toLowerCase() === 'f') {
+        frameMissing();
+      } else if ((event.key === '[' || event.key === ']') && world && activeRegion) {
+        const idx = world.mapRegions.findIndex((r) => r.id === activeRegion.id);
+        if (idx >= 0 && world.mapRegions.length > 1) {
+          const delta = event.key === ']' ? 1 : -1;
+          const next = world.mapRegions[(idx + delta + world.mapRegions.length) % world.mapRegions.length];
+          if (next) setActiveMapRegion(next.id);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeRegion, frameMissing, setActiveMapRegion, setActiveQuestPin, setSelectedEntryKey, world]);
+
+  // Native `{ passive: false }` wheel listener avoids Chromium passive-listener console warnings
+  const zoomPanRef = useRef({ zoom, pan });
+  zoomPanRef.current = { zoom, pan };
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return undefined;
+    const onWheel = (e: WheelEvent) => {
+      if ((e.target as HTMLElement | null)?.closest('[data-map-hud]')) return;
+      e.preventDefault();
+      const box = el.getBoundingClientRect();
+      const { zoom: curZoom, pan: curPan } = zoomPanRef.current;
+      const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+      const nextZoom = Math.max(0.65, Math.min(5.5, Number((curZoom * factor).toFixed(3))));
+      if (nextZoom === curZoom) return;
+      const mx = e.clientX - (box.left + box.width / 2);
+      const my = e.clientY - (box.top + box.height / 2);
+      const ratio = nextZoom / curZoom;
+      setPan(clampPan(mx - (mx - curPan.x) * ratio, my - (my - curPan.y) * ratio, nextZoom));
+      setZoom(nextZoom);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [clampPan]);
 
   function handlePointerDown(e: PointerEvent<HTMLDivElement>) {
     if ((e.target as HTMLElement).closest('button, [data-map-hud]')) return;
@@ -263,7 +285,7 @@ export function MapCanvas() {
     const dx = e.clientX - dragRef.current.startX;
     const dy = e.clientY - dragRef.current.startY;
     if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragRef.current.moved = true;
-    setPan({ x: dragRef.current.origX + dx, y: dragRef.current.origY + dy });
+    setPan(clampPan(dragRef.current.origX + dx, dragRef.current.origY + dy, zoom));
   }
 
   function handlePointerUp(e: PointerEvent<HTMLDivElement>) {
@@ -418,7 +440,7 @@ export function MapCanvas() {
         {/* CENTER PANE: Unobstructed Hand-Painted Map with Original Wuxia Seal Markers */}
         <div
           ref={containerRef}
-          onWheel={handleWheel}
+          data-layout-ok="overflow"
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
@@ -657,6 +679,8 @@ export function MapCanvas() {
                 <span className="numeric font-medium text-cinnabar">{missingPoints.length} missing</span>
               </>
             )}
+            <span className="text-muted-foreground">·</span>
+            <span className="numeric text-muted-foreground">{Math.round(zoom * 100)}%</span>
           </div>
 
           {/* Floating Top-Right Map State Toggle (e.g., Normal / Snowy on Crimson Forest — never shifts the region strip!) */}
@@ -697,7 +721,7 @@ export function MapCanvas() {
             >
               <Minus className="size-3.5" />
             </MapToolButton>
-            <MapToolButton label="Frame missing collectibles" onClick={frameMissing}>
+            <MapToolButton label="Frame missing collectibles (F)" onClick={frameMissing}>
               <Crosshair className="size-3.5" />
             </MapToolButton>
             <MapToolButton
@@ -726,6 +750,7 @@ export function MapCanvas() {
               <MarkerInspectorCard
                 entry={selectedEntry}
                 busy={busy}
+                showInternalIds={showInternalIds}
                 onClose={() => setSelectedEntryKey(null)}
                 onMarkCollected={() =>
                   void markCompletionEntries([selectedEntry.key], `Marked ${selectedEntry.name} as collected`)
@@ -866,11 +891,13 @@ function MapToolButton({
 function MarkerInspectorCard({
   entry,
   busy,
+  showInternalIds,
   onClose,
   onMarkCollected,
 }: {
   entry: CompletionEntryView;
   busy: boolean;
+  showInternalIds: boolean;
   onClose: () => void;
   onMarkCollected: () => void;
 }) {
@@ -907,6 +934,13 @@ function MarkerInspectorCard({
           </Badge>
           {!entry.insideMap && <Badge variant="outline">Edge of map</Badge>}
         </div>
+
+        {showInternalIds && (
+          <div className="rounded-md border border-border/70 bg-secondary/50 px-2 py-1 font-mono text-[10px] break-all text-muted-foreground">
+            {entry.key}
+            {entry.itemId ? ` · ${entry.itemId}` : ''}
+          </div>
+        )}
 
         {entry.how && <div className="rounded-md bg-secondary/70 px-2.5 py-1.5 text-[11px]">{entry.how}</div>}
         {entry.petal && <div className="text-[11px] text-ochre">Memory petal: {entry.petal}</div>}

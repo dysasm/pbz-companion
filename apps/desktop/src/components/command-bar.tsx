@@ -15,6 +15,7 @@ import {
   Settings,
   SlidersHorizontal,
   Sun,
+  Undo2,
 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -59,8 +60,10 @@ export function CommandBar() {
   const selectSlot = useApp((s) => s.selectSlot);
   const refreshScan = useApp((s) => s.refreshScan);
   const saveNow = useApp((s) => s.saveNow);
+  const undoEdit = useApp((s) => s.undoEdit);
   const discardChanges = useApp((s) => s.discardChanges);
   const backupNow = useApp((s) => s.backupNow);
+  const closeSave = useApp((s) => s.closeSave);
   const { resolved, setPreference } = useTheme();
 
   const [regionOpen, setRegionOpen] = useState(false);
@@ -333,13 +336,30 @@ export function CommandBar() {
               <>
                 <Separator />
                 <div className="flex items-center justify-between gap-2">
-                  <span className="max-w-[220px] truncate font-mono text-[10px] text-muted-foreground">
+                  <span className="max-w-[180px] truncate font-mono text-[10px] text-muted-foreground">
                     {save.path}
                   </span>
-                  <Button size="xs" variant="outline" disabled={busy} onClick={() => void backupNow()}>
-                    <Archive />
-                    Backup
-                  </Button>
+                  <div className="flex items-center gap-1">
+                    <Button size="xs" variant="outline" disabled={busy} onClick={() => void backupNow()}>
+                      <Archive />
+                      Backup
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => {
+                        if (save.dirty) {
+                          toast.error('Save or discard changes before closing the save.');
+                          return;
+                        }
+                        setSaveOpen(false);
+                        void closeSave();
+                      }}
+                    >
+                      Close
+                    </Button>
+                  </div>
                 </div>
               </>
             )}
@@ -348,7 +368,23 @@ export function CommandBar() {
 
         {save?.dirty && (
           <>
-            <HintTooltip label="Discard unsaved edits" side="bottom">
+            {save.canUndo && (
+              <HintTooltip
+                label={`Undo last edit (Ctrl+Z · ${save.undoDepth} step${save.undoDepth === 1 ? '' : 's'})`}
+                side="bottom"
+              >
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="Undo last edit"
+                  disabled={busy}
+                  onClick={() => void undoEdit()}
+                >
+                  <Undo2 className="size-3.5" />
+                </Button>
+              </HintTooltip>
+            )}
+            <HintTooltip label="Discard all unsaved edits" side="bottom">
               <Button
                 size="icon-sm"
                 variant="ghost"
