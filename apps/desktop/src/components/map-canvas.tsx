@@ -450,10 +450,13 @@ export function MapCanvas() {
             isDragging ? 'cursor-grabbing' : 'cursor-grab',
           )}
         >
+          {/* Only promote the plane while dragging: a layer with a standing `will-change: transform`
+              is rasterized once, so zooming in would just stretch that bitmap and blur every marker. */}
           <div
+            data-map-plane
             className={cn(
-              'relative shrink-0 will-change-transform',
-              !isDragging && 'transition-transform duration-150 ease-out',
+              'relative shrink-0',
+              isDragging ? 'will-change-transform' : 'transition-transform duration-150 ease-out',
             )}
             style={{
               width: `${plane.w}px`,
