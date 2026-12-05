@@ -1,5 +1,5 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
+import { type ReactNode, createContext, useContext, useEffect, useState } from 'react';
 import { isTauri } from '@/lib/api';
 import { useApp } from '@/lib/store';
 import type { ThemePreference } from '@/lib/types';

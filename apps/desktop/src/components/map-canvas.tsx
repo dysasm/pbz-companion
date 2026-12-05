@@ -17,12 +17,12 @@ import {
 import {
   type CSSProperties,
   type PointerEvent,
+  type WheelEvent,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
-  type WheelEvent,
 } from 'react';
 import { categoryIconUrl, entryIconUrl, mapBellIconUrl, mapImageUrl } from '@/components/game-assets';
 import { Badge } from '@/components/ui/badge';

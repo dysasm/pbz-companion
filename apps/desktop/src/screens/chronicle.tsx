@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { EmptyPanel, Panel } from '@/components/page';
-import { getQuestCategoryStyle, QuestCategoryBadge } from '@/components/quest-category-badge';
+import { QuestCategoryBadge, getQuestCategoryStyle } from '@/components/quest-category-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';

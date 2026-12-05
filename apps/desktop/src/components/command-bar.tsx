@@ -30,7 +30,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { HintTooltip } from '@/components/ui/tooltip';
 import { pickSaveFile } from '@/lib/api';
 import { formatEpochMs, formatPbzStamp } from '@/lib/format';
-import { useApp, type WorkspaceMode } from '@/lib/store';
+import { type WorkspaceMode, useApp } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
 const MODES: Array<{ id: WorkspaceMode; label: string; shortcut: string; icon: React.ReactNode }> = [
