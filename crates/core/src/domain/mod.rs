@@ -354,3 +354,82 @@ pub fn get_slot_snapshot(session: &SaveSession, cat: &Catalog) -> Result<SlotSna
         quests,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::default_item_record;
+
+    fn key_order(v: &serde_json::Value) -> Vec<String> {
+        // Parse the serialized text back with order preserved: this is the order written to the save.
+        let text = serde_json::to_string(v).unwrap();
+        let parsed: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_str(&text).unwrap();
+        parsed.keys().cloned().collect()
+    }
+
+    /// Records the app adds must list their fields in the order the game itself writes them,
+    /// as seen in every record of each table in a real save (2026-11-20, 727 records).
+    #[test]
+    fn new_item_records_use_the_games_field_order() {
+        let cases: [(&str, &[&str]); 5] = [
+            (
+                "AccessoryInfos",
+                &[
+                    "CurrentLevel",
+                    "HasUIRedPoint",
+                    "DirtyTime",
+                    "AcquiredCycle",
+                ],
+            ),
+            (
+                "MedicineInfos",
+                &[
+                    "CurrentLevel",
+                    "AlreadyHasUIRedPoint",
+                    "CurrentTime",
+                    "MaxTime",
+                    "BuffRemainTime",
+                    "DirtyTime",
+                    "AcquiredCycle",
+                ],
+            ),
+            (
+                "MainWeaponInfos",
+                &[
+                    "DateTime",
+                    "WeaponLevel",
+                    "AlreadySnapSoul",
+                    "HasUIRedPoint",
+                    "AcquiredCycle",
+                    "FirstAcquiredCycle",
+                ],
+            ),
+            (
+                "ShaChiWeaponInfo",
+                &[
+                    "ShaChiWeaponLevel",
+                    "AcquiredCycle",
+                    "FirstAcquiredCycle",
+                    "DirtyTime",
+                    "AlreadySnapSoul",
+                    "SnapSoulCycle",
+                    "HasUIRedPoint",
+                ],
+            ),
+            (
+                "InventoryInfos",
+                &[
+                    "CurrentAmount",
+                    "MaxAmount",
+                    "FirstAddTime",
+                    "DirtyTime",
+                    "AcquiredCycle",
+                ],
+            ),
+        ];
+        for (table, expected) in cases {
+            let rec = default_item_record(table, "2026.12.05-12.00.00", 0);
+            assert_eq!(key_order(&rec), expected, "{table}");
+        }
+    }
+}

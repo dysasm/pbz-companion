@@ -389,10 +389,30 @@
     ],
     "text": "The weaver died before you ever talked to her, so the tale never started."
    },
-   "noFix": "No fix: editing the save can't replay the tale. No item is lost: the Mother's Talisman still drops on this path.",
-   "source": "BPF_NvZhi: first talk (ljc.女织.第一次对话之后) → BeginQuest RuMengQiZi; ljc.击杀.大娘亲 + ljc.女织.死亡 when the puppet (EnemyName_041 \"Village Auntie\") dies; LootItems AC_BreakRegen. Missed in every save of this playthrough (both flags 2026-11-03 22:14).",
+   "source": "BPF_NvZhi: first talk (ljc.女织.第一次对话之后) → BeginQuest RuMengQiZi; ljc.击杀.大娘亲 + ljc.女织.死亡 when the puppet (EnemyName_041 \"Village Auntie\") dies, on both paths; LootItems AC_BreakRegen. Returning to her body after the first talk adds ljc.女织.死亡道具 and marks RuMengQiZi QC_Succeded, with no item. Fix verified against a replay of the good path (2026-12-05).",
    "ponr": "village-auntie",
-   "lockedByPonr": false
+   "lockedByPonr": false,
+   "fix": {
+    "tags": [
+     "ljc.女织.第一次对话之后",
+     "ljc.女织.死亡道具"
+    ],
+    "completeQuests": [
+     "RuMengQiZi"
+    ],
+    "datedByItem": "AC_BreakRegen",
+    "actorTags": [
+     {
+      "actor": "PBZ_Zhengdaodaying_WP-BP_NPCSpawner_C_UAID_60CF84DCBBBEC5AE02_1705466583",
+      "tags": [
+       "ljc.女织.第一次对话之后",
+       "ljc.女织.死亡",
+       "ljc.女织.死亡道具"
+      ]
+     }
+    ],
+    "text": "Records the tale as finished, as if you had talked to the weaver before the puppet died: adds the first talk and her completed quest. No item changes: the Mother's Talisman drops on both paths."
+   }
   },
   {
    "id": "mu-xiaokui",
