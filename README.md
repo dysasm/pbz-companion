@@ -76,7 +76,7 @@ The screenshots come from a deterministic synthetic save (`pnpm readme:images`).
 ### Requirements
 
 - Node.js 24+ and pnpm 12+ (managed by `mise.toml`)
-- Rust 1.99+ (with `cargo`, `rustfmt`, and `clippy`)
+- Rust 1.100.1+ (with `cargo`, `rustfmt`, and `clippy`)
 - Tauri v2 prerequisites for your platform (WebView2 on Windows, WebKitGTK 4.1 on Linux)
 
 ### Commands
