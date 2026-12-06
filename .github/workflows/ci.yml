@@ -16,6 +16,8 @@ env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
   CARGO_INCREMENTAL: "0"
+  # Keep Tauri build-script output inside target/ so mbx restores preserve it.
+  MBX_SHARE_OUT_DIR: "0"
 
 jobs:
   check:
@@ -29,54 +31,51 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Verify workflow lockfile
-        if: runner.os == 'Linux'
+      - name: Setup tools
+        uses: jdx/mise-action@v5
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh extension install github/gh-actions-lock --pin v0.5.1
-          gh actions-lock --verify
-      - name: Install Rust
-        shell: bash
-        run: |
-          rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
-      - name: Install WebKitGTK
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
-      - uses: Swatinem/rust-cache@v2.9.3
+          MISE_RUSTUP_HOME: ${{ runner.temp }}/mise/rustup
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: 24
-      - name: Install the UI's dependencies
-        shell: bash
-        run: |
-          npm install --global "$(node -p 'require("./package.json").packageManager')"
-          pnpm install --frozen-lockfile
-      - name: Lint
-        if: runner.os == 'Linux'
-        run: pnpm lint
-      - name: Typecheck
-        if: runner.os == 'Linux'
-        run: pnpm typecheck
-      - name: Test the UI
-        if: runner.os == 'Linux'
-        run: pnpm test
-      - name: Install Chromium for the UI tests
-        if: runner.os == 'Linux'
-        run: pnpm --filter @pbz/desktop exec playwright install --with-deps chromium
+          mise_dir: ${{ runner.temp }}/mise
+      - parallel:
+          - name: Verify workflow lockfile
+            if: runner.os == 'Linux'
+            env:
+              GH_TOKEN: ${{ github.token }}
+            run: |
+              gh extension install github/gh-actions-lock --pin v0.5.1
+              gh actions-lock --verify
+          - name: Install WebKitGTK
+            if: runner.os == 'Linux'
+            run: |
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+          - name: Install UI dependencies
+            run: pnpm install --frozen-lockfile
+          - name: Format
+            if: runner.os == 'Linux'
+            run: cargo fmt --all --check
+      - name: Cache Cargo with mbx
+        uses: jdx/mr-boxington-action@v1
+      - parallel:
+          - name: Lint
+            if: runner.os == 'Linux'
+            run: pnpm lint
+          - name: Typecheck
+            if: runner.os == 'Linux'
+            run: pnpm typecheck
+          - name: Test the UI
+            if: runner.os == 'Linux'
+            run: pnpm test
+          - name: Build the UI
+            run: pnpm build
+          - name: Install Chromium for the UI tests
+            if: runner.os == 'Linux'
+            run: pnpm --filter @pbz/desktop exec playwright install --with-deps chromium
       - name: UI tests
         if: runner.os == 'Linux'
         run: pnpm test:ui
-      - name: Build the UI
-        run: pnpm build
-      - name: Format
-        if: runner.os == 'Linux'
-        run: cargo fmt --all --check
       - name: Clippy
-        run: cargo clippy --locked --workspace --all-targets
+        run: mbx clippy --locked --workspace --all-targets
       - name: Test
-        run: cargo test --locked --workspace
+        run: mbx test --locked --workspace

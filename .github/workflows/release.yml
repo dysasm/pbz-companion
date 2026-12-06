@@ -46,16 +46,15 @@ jobs:
             echo "::error::tag $TAG does not match the workspace version $version in Cargo.toml"
             exit 1
           fi
-      - name: Install Rust
-        run: rustup toolchain install stable --profile minimal && rustup default stable
-      - uses: actions/setup-node@v7.2.0
+      - name: Setup tools
+        uses: jdx/mise-action@v5
+        env:
+          MISE_RUSTUP_HOME: ${{ runner.temp }}/mise/rustup
         with:
-          node-version: 24
-      - name: Install the UI's dependencies
-        shell: bash
-        run: |
-          npm install --global "$(node -p 'require("./package.json").packageManager')"
-          pnpm install --frozen-lockfile
+          cache: false
+          mise_dir: ${{ runner.temp }}/mise
+      - name: Install UI dependencies
+        run: pnpm install --frozen-lockfile
       - name: Build
         shell: bash
         run: pnpm --filter @pbz/desktop tauri build --bundles nsis,msi
